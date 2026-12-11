@@ -6,19 +6,45 @@ export const api = axios.create({ baseURL: API_BASE_URL });
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("addin_access_token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+
+  console.log("REQUEST:", config.url);
+  console.log("TOKEN EXISTS:", Boolean(token));
+  console.log("TOKEN LENGTH:", token?.length ?? 0);
+
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+
   return config;
 });
 
+
 export async function login(username: string, password: string) {
-  const { data } = await api.post("/auth/login/", { username, password });
+  const { data } = await api.post("/auth/login/", {
+    username,
+    password,
+  });
+
+  console.log("Login response fields:", Object.keys(data));
+  console.log("User returned:", data.user);
+  console.log("Access token received:", Boolean(data.access));
+
+  if (!data.access || typeof data.access !== "string") {
+    throw new Error("Login succeeded but no valid access token was returned.");
+  }
+
   localStorage.setItem("addin_access_token", data.access);
   localStorage.setItem("addin_user", JSON.stringify(data.user));
+
   return data.user;
 }
 
+
+
 export function isAuthenticated() {
-  return !!localStorage.getItem("addin_access_token");
+  const token = localStorage.getItem("addin_access_token");
+
+  return !!token && token !== "undefined" && token !== "null";
 }
 
 export function currentUser() {
