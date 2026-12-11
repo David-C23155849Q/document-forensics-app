@@ -13,6 +13,7 @@ class Assignment(models.Model):
     title = models.CharField(max_length=255)
     assignment_code = models.CharField(max_length=50, unique=True)
     course = models.CharField(max_length=255)
+    total_marks = models.PositiveIntegerField(default=100)
     description = models.TextField(blank=True)
     instructions = models.TextField(blank=True)
     lecturer = models.ForeignKey(
