@@ -1,5 +1,8 @@
 
-import axios from "axios";
+import axios, {
+  AxiosError,
+  InternalAxiosRequestConfig,
+} from "axios";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ||
@@ -7,29 +10,49 @@ const API_BASE_URL =
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  headers: {
+    "Content-Type": "application/json",
+  },
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("access_token");
+// --------------------------------------------------
+// AUTHENTICATION
+// --------------------------------------------------
 
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+api.interceptors.request.use(
+  (config: InternalAxiosRequestConfig) => {
+    const token = localStorage.getItem("access_token");
+
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    return config;
   }
+);
 
-  return config;
-});
-
-// ---- Authentication ----
-
-export async function login(username: string, password: string) {
+export async function login(
+  username: string,
+  password: string
+) {
   const { data } = await api.post("/auth/login/", {
     username,
     password,
   });
 
+  if (!data.access) {
+    throw new Error("Login failed: access token was not returned.");
+  }
+
   localStorage.setItem("access_token", data.access);
-  localStorage.setItem("refresh_token", data.refresh);
-  localStorage.setItem("user", JSON.stringify(data.user));
+
+  if (data.refresh) {
+    localStorage.setItem("refresh_token", data.refresh);
+  }
+
+  if (data.user) {
+    localStorage.setItem("user", JSON.stringify(data.user));
+  }
 
   return data.user;
 }
@@ -42,10 +65,62 @@ export function logout() {
 
 export function currentUser() {
   const raw = localStorage.getItem("user");
-  return raw ? JSON.parse(raw) : null;
+
+  if (!raw) return null;
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    localStorage.removeItem("user");
+    return null;
+  }
 }
 
-// ---- Types ----
+export function isAuthenticated() {
+  return Boolean(localStorage.getItem("access_token"));
+}
+
+// --------------------------------------------------
+// API ERROR HELPER
+// --------------------------------------------------
+
+export function getApiError(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const axiosError = error as AxiosError<any>;
+
+    const data = axiosError.response?.data;
+
+    if (typeof data === "string") {
+      return data;
+    }
+
+    if (data?.detail) {
+      return data.detail;
+    }
+
+    if (data && typeof data === "object") {
+      return Object.entries(data)
+        .map(([key, value]) => {
+          const message = Array.isArray(value)
+            ? value.join(", ")
+            : String(value);
+
+          return `${key}: ${message}`;
+        })
+        .join(" | ");
+    }
+
+    return axiosError.message;
+  }
+
+  return error instanceof Error
+    ? error.message
+    : "An unexpected error occurred.";
+}
+
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
 
 export interface Assignment {
   id: number;
@@ -91,20 +166,51 @@ export interface Submission {
   status: string;
   started_at: string | null;
   submitted_at: string | null;
+  last_synced_at?: string | null;
   final_word_count: number;
+  final_character_count?: number;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface ForensicEventRow {
   id: number;
+  client_event_id?: string | null;
+
+  submission?: number;
+  session?: number | null;
+
   event_type: string;
   timestamp: string;
+
+  sequence_number?: number | null;
+  document_revision?: number | null;
+
+  source?: string;
+
+  document_position?: number | null;
+  paragraph_index?: number | null;
+  character_offset?: number | null;
+
   words_affected: number;
   characters_affected: number;
+
+  inserted_text?: string | null;
+  deleted_text?: string | null;
+
+  previous_word_count?: number | null;
+  new_word_count?: number | null;
+
+  snapshot_before?: number | null;
+  snapshot_after?: number | null;
+
+  detection_method?: string;
+
   classification_confidence: string;
-  inserted_text?: string;
-  deleted_text?: string;
-  snapshot_before?: number;
-  snapshot_after?: number;
+
+  metadata?: Record<string, unknown> | null;
+
+  created_at?: string;
 }
 
 export interface TimelineSession {
@@ -128,11 +234,13 @@ export interface TimelineDay {
   sessions: TimelineSession[];
 }
 
+export interface WordCountPoint {
+  timestamp: string;
+  word_count: number;
+}
+
 export interface AnalyticsResponse {
-  word_count_trajectory: {
-    timestamp: string;
-    word_count: number;
-  }[];
+  word_count_trajectory: WordCountPoint[];
 
   sessions: {
     session_count: number;
@@ -148,47 +256,98 @@ export interface AnalyticsResponse {
   };
 }
 
-// ---- API Endpoints ----
+export interface MLSignal {
+  type: string;
+  severity: string;
+  description: string;
+}
+
+export interface MLAnalysis {
+  id?: number;
+  risk_score?: number;
+  risk_level?: string;
+  signals: MLSignal[];
+  created_at?: string;
+}
+
+export interface DocumentState {
+  content: string;
+  word_count?: number;
+  character_count?: number;
+  timestamp?: string;
+  snapshot_id?: number | null;
+}
+
+export interface DocumentComparison {
+  before: DocumentState;
+  after: DocumentState;
+  additions?: string;
+  deletions?: string;
+}
+
+// --------------------------------------------------
+// API ENDPOINTS
+// --------------------------------------------------
 
 export const Api = {
-  // Assignments
+  // -----------------------------------------------
+  // ASSIGNMENTS
+  // -----------------------------------------------
 
   assignments: () =>
     api
-      .get<Assignment[] | { results: Assignment[] }>("/assignments/")
+      .get<Assignment[] | { results: Assignment[] }>(
+        "/assignments/"
+      )
       .then((r) => r.data),
 
   assignment: (id: number) =>
-    api.get<Assignment>(`/assignments/${id}/`).then((r) => r.data),
+    api
+      .get<Assignment>(`/assignments/${id}/`)
+      .then((r) => r.data),
 
   createAssignment: (payload: AssignmentPayload) =>
-    api.post<Assignment>("/assignments/", payload).then((r) => r.data),
+    api
+      .post<Assignment>("/assignments/", payload)
+      .then((r) => r.data),
 
   updateAssignment: (
     id: number,
     payload: Partial<AssignmentPayload>
   ) =>
-    api.patch<Assignment>(`/assignments/${id}/`, payload).then((r) => r.data),
+    api
+      .patch<Assignment>(`/assignments/${id}/`, payload)
+      .then((r) => r.data),
 
-  // Submissions
+  // -----------------------------------------------
+  // SUBMISSIONS
+  // -----------------------------------------------
 
   submissionsForAssignment: (assignmentId: number) =>
     api
-      .get<{ results: Submission[] } | Submission[]>(
-        `/submissions/?assignment=${assignmentId}`
-      )
+      .get<
+        { results: Submission[] } | Submission[]
+      >(`/submissions/?assignment=${assignmentId}`)
       .then((r) =>
-        Array.isArray(r.data) ? r.data : r.data.results
+        Array.isArray(r.data)
+          ? r.data
+          : r.data.results ?? []
       ),
 
   submission: (id: number) =>
-    api.get<Submission>(`/submissions/${id}/`).then((r) => r.data),
+    api
+      .get<Submission>(`/submissions/${id}/`)
+      .then((r) => r.data),
 
-  // Forensic timeline
+  // -----------------------------------------------
+  // FORENSIC TIMELINE
+  // -----------------------------------------------
 
   timeline: (submissionId: number) =>
     api
-      .get<TimelineDay[]>(`/submissions/${submissionId}/timeline/`)
+      .get<TimelineDay[]>(
+        `/submissions/${submissionId}/timeline/`
+      )
       .then((r) => r.data),
 
   events: (
@@ -196,21 +355,36 @@ export const Api = {
     params?: Record<string, string>
   ) =>
     api
-      .get<{ results: ForensicEventRow[] } | ForensicEventRow[]>(
+      .get<
+        { results: ForensicEventRow[] } |
+        ForensicEventRow[]
+      >(
         `/submissions/${submissionId}/events/`,
         { params }
       )
       .then((r) =>
-        Array.isArray(r.data) ? r.data : r.data.results
+        Array.isArray(r.data)
+          ? r.data
+          : r.data.results ?? []
       ),
 
-  // Document reconstruction
+  // -----------------------------------------------
+  // DOCUMENT RECONSTRUCTION
+  // -----------------------------------------------
 
-  documentState: (submissionId: number, timestamp?: string) =>
+  documentState: (
+    submissionId: number,
+    timestamp?: string
+  ) =>
     api
-      .get(`/submissions/${submissionId}/document/state/`, {
-        params: timestamp ? { timestamp } : {},
-      })
+      .get<DocumentState>(
+        `/submissions/${submissionId}/document/state/`,
+        {
+          params: timestamp
+            ? { timestamp }
+            : {},
+        }
+      )
       .then((r) => r.data),
 
   compare: (
@@ -219,12 +393,20 @@ export const Api = {
     after: number
   ) =>
     api
-      .get(`/submissions/${submissionId}/compare/`, {
-        params: { before, after },
-      })
+      .get<DocumentComparison>(
+        `/submissions/${submissionId}/compare/`,
+        {
+          params: {
+            before,
+            after,
+          },
+        }
+      )
       .then((r) => r.data),
 
-  // Analytics and AI
+  // -----------------------------------------------
+  // ANALYTICS
+  // -----------------------------------------------
 
   analytics: (submissionId: number) =>
     api
@@ -233,13 +415,40 @@ export const Api = {
       )
       .then((r) => r.data),
 
+  // -----------------------------------------------
+  // MACHINE LEARNING ANALYSIS
+  // -----------------------------------------------
+
   mlAnalysis: (submissionId: number) =>
     api
-      .get(`/submissions/${submissionId}/ml-analysis/`)
+      .get<MLAnalysis | MLAnalysis[] | { results: MLAnalysis[] }>(
+        `/submissions/${submissionId}/ml-analysis/`
+      )
       .then((r) => r.data),
+
+  // -----------------------------------------------
+  // REPORTS
+  // -----------------------------------------------
 
   report: (submissionId: number) =>
     api
       .get(`/submissions/${submissionId}/report/`)
       .then((r) => r.data),
 };
+
+// --------------------------------------------------
+// OPTIONAL AXIOS RESPONSE ERROR INTERCEPTOR
+// --------------------------------------------------
+
+api.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError) => {
+    if (error.response?.status === 401) {
+      // Do not automatically redirect here.
+      // Let the authentication layer decide how to handle expiry.
+      console.warn("Authentication token may have expired.");
+    }
+
+    return Promise.reject(error);
+  }
+);

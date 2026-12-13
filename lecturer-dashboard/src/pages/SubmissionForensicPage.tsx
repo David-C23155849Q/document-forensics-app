@@ -2,7 +2,6 @@
 import {
   Activity,
   AlertTriangle,
-  ArrowDownRight,
   ArrowUpRight,
   CheckCircle2,
   Circle,
@@ -10,10 +9,8 @@ import {
   Diamond,
   FileSearch,
   FileText,
-  FileWarning,
   History,
   Loader2,
-  Minus,
   Search,
   ShieldAlert,
   Square,
@@ -86,6 +83,31 @@ const EVENT_CONFIG: Record<
     bg: "bg-slate-400/10",
     icon: Clock3,
   },
+  idle_ended: {
+    color: "text-slate-400",
+    bg: "bg-slate-400/10",
+    icon: Clock3,
+  },
+  session_started: {
+    color: "text-emerald-400",
+    bg: "bg-emerald-400/10",
+    icon: Activity,
+  },
+  session_ended: {
+    color: "text-slate-400",
+    bg: "bg-slate-400/10",
+    icon: Clock3,
+  },
+  undo: {
+    color: "text-violet-400",
+    bg: "bg-violet-400/10",
+    icon: History,
+  },
+  redo: {
+    color: "text-violet-400",
+    bg: "bg-violet-400/10",
+    icon: History,
+  },
 };
 
 function eventLabel(type: string) {
@@ -119,10 +141,8 @@ function severityStyle(severity: string) {
     case "high":
     case "critical":
       return "text-rose-400 bg-rose-400/10 border-rose-400/20";
-
     case "medium":
       return "text-amber-400 bg-amber-400/10 border-amber-400/20";
-
     default:
       return "text-sky-400 bg-sky-400/10 border-sky-400/20";
   }
@@ -134,6 +154,10 @@ function formatConfidence(value: unknown) {
   }
 
   return `${(value <= 1 ? value * 100 : value).toFixed(1)}%`;
+}
+
+function countWords(text: string) {
+  return text.trim() ? text.trim().split(/\s+/).length : 0;
 }
 
 // --------------------------------------------------
@@ -156,6 +180,8 @@ export default function SubmissionForensicPage() {
   const [loading, setLoading] = useState(true);
   const [documentLoading, setDocumentLoading] = useState(false);
   const [error, setError] = useState("");
+  const [documentError, setDocumentError] = useState("");
+
   const [eventFilter, setEventFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -179,6 +205,7 @@ export default function SubmissionForensicPage() {
     setAnalytics(null);
     setSelectedEvent(null);
     setDocumentText("");
+    setDocumentError("");
     setMlSignals([]);
 
     async function loadData() {
@@ -191,42 +218,56 @@ export default function SubmissionForensicPage() {
 
       if (!active) return;
 
-      const [submissionResult, eventsResult, analyticsResult, mlResult] =
-        results;
+      const [
+        submissionResult,
+        eventsResult,
+        analyticsResult,
+        mlResult,
+      ] = results;
 
       if (submissionResult.status === "fulfilled") {
         setSubmission(submissionResult.value);
       } else {
+        console.error(
+          "Submission loading failed:",
+          submissionResult.reason
+        );
         setError("Unable to load this submission. Please try again.");
+        setLoading(false);
+        return;
       }
 
       if (eventsResult.status === "fulfilled") {
-        const rows = eventsResult.value;
-        setEvents(rows);
-
-        const firstLarge = rows.find(
-          (event) => event.event_type === "large_insertion"
+        const rows = [...eventsResult.value].sort(
+          (a, b) =>
+            new Date(a.timestamp).getTime() -
+            new Date(b.timestamp).getTime()
         );
 
-        const selected =
-          firstLarge || rows[rows.length - 1] || null;
+        setEvents(rows);
 
-        setSelectedEvent(selected);
+        // Prefer selecting the most recent large insertion.
+        const firstLarge = [...rows]
+          .reverse()
+          .find(
+            (event) => event.event_type === "large_insertion"
+          );
 
-        // When there are no events, display the latest document state.
-        if (!selected) {
-          Api.documentState(submissionId)
-            .then((data) => {
-              if (active) setDocumentText(data.content || "");
-            })
-            .catch(() => {
-              if (active) setDocumentText("");
-            });
-        }
+        setSelectedEvent(
+          firstLarge || rows[rows.length - 1] || null
+        );
+      } else {
+        console.error("Event loading failed:", eventsResult.reason);
+        setEvents([]);
       }
 
       if (analyticsResult.status === "fulfilled") {
         setAnalytics(analyticsResult.value);
+      } else {
+        console.error(
+          "Analytics loading failed:",
+          analyticsResult.reason
+        );
       }
 
       if (mlResult.status === "fulfilled") {
@@ -234,9 +275,18 @@ export default function SubmissionForensicPage() {
 
         const latest = Array.isArray(data)
           ? data[0]
-          : data?.results?.[0];
+          : data?.results?.[0] ?? data;
 
-        setMlSignals(latest?.signals || []);
+        setMlSignals(
+          Array.isArray(latest?.signals)
+            ? latest.signals
+            : []
+        );
+      } else {
+        console.error(
+          "ML analysis loading failed:",
+          mlResult.reason
+        );
       }
 
       setLoading(false);
@@ -254,46 +304,77 @@ export default function SubmissionForensicPage() {
   // --------------------------------------------------
 
   useEffect(() => {
-    if (!submissionId || !selectedEvent) return;
+    if (!submission || !submissionId) return;
 
     let active = true;
 
     setDocumentLoading(true);
+    setDocumentError("");
+    setDocumentText("");
 
-    Api.documentState(submissionId, selectedEvent.timestamp)
+    const request = selectedEvent
+      ? Api.documentState(submissionId, selectedEvent.timestamp)
+      : Api.documentState(submissionId);
+
+    request
       .then((data) => {
-        if (active) {
-          setDocumentText(data.content || "");
-        }
+        if (!active) return;
+        setDocumentText(data.content || "");
       })
-      .catch(() => {
+      .catch((err) => {
+        console.error("Document reconstruction failed:", err);
+
         if (active) {
           setDocumentText("");
+          setDocumentError(
+            "Unable to reconstruct the document at this point."
+          );
         }
       })
       .finally(() => {
-        if (active) setDocumentLoading(false);
+        if (active) {
+          setDocumentLoading(false);
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [selectedEvent, submissionId]);
+  }, [selectedEvent, submissionId, submission]);
 
   // --------------------------------------------------
-  // FILTERING
+  // FILTERING AND SEARCH
   // --------------------------------------------------
 
   const filteredEvents = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+
     return events.filter((event) => {
       const matchesFilter =
         eventFilter === "all" ||
+        (eventFilter === "insertion" &&
+          ["insertion", "large_insertion"].includes(
+            event.event_type
+          )) ||
+        (eventFilter === "deletion" &&
+          ["deletion", "large_deletion"].includes(
+            event.event_type
+          )) ||
         event.event_type === eventFilter;
 
+      const searchText = [
+        eventLabel(event.event_type),
+        event.inserted_text || "",
+        event.deleted_text || "",
+        event.detection_method || "",
+        event.source || "",
+        event.sequence_number ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+
       const matchesSearch =
-        eventLabel(event.event_type)
-          .toLowerCase()
-          .includes(searchQuery.toLowerCase());
+        !query || searchText.includes(query);
 
       return matchesFilter && matchesSearch;
     });
@@ -309,7 +390,7 @@ export default function SubmissionForensicPage() {
         .map((point) => ({
           time: formatTime(point.timestamp),
           timestamp: new Date(point.timestamp).getTime(),
-          words: point.word_count,
+          words: Number(point.word_count) || 0,
         }))
         .sort((a, b) => a.timestamp - b.timestamp),
     [analytics]
@@ -320,7 +401,12 @@ export default function SubmissionForensicPage() {
   // --------------------------------------------------
 
   const highlightedText = useMemo(() => {
-    if (!selectedEvent?.inserted_text || !documentText) return null;
+    if (
+      !selectedEvent?.inserted_text ||
+      !documentText
+    ) {
+      return null;
+    }
 
     const inserted = selectedEvent.inserted_text;
     const idx = documentText.indexOf(inserted);
@@ -338,16 +424,55 @@ export default function SubmissionForensicPage() {
   // STATISTICS
   // --------------------------------------------------
 
-  const totalEvents = analytics?.events.total_events ?? events.length;
+  const totalEvents =
+    analytics?.events?.total_events ?? events.length;
 
   const largeInsertions =
-    analytics?.events.counts_by_type?.large_insertion ?? 0;
+    analytics?.events?.counts_by_type?.large_insertion ??
+    events.filter(
+      (event) => event.event_type === "large_insertion"
+    ).length;
 
   const longestInactivity = Math.round(
-    (analytics?.events.longest_inactivity_seconds ?? 0) / 60
+    (analytics?.events?.longest_inactivity_seconds ?? 0) / 60
   );
 
-  const totalWords = submission?.final_word_count ?? 0;
+  // Use the newest event's word count, including zero.
+  const latestEvent = useMemo(() => {
+    return [...events].sort(
+      (a, b) =>
+        new Date(b.timestamp).getTime() -
+        new Date(a.timestamp).getTime()
+    )[0];
+  }, [events]);
+
+  const latestEventWordCount =
+    latestEvent?.new_word_count != null
+      ? Number(latestEvent.new_word_count)
+      : undefined;
+
+  const latestTrajectoryWordCount =
+    chartData.length > 0
+      ? chartData[chartData.length - 1].words
+      : undefined;
+
+  const savedFinalWordCount = Number(
+    submission?.final_word_count ?? 0
+  );
+
+  const totalWords =
+    submission?.status === "SUBMITTED" ||
+    submission?.status === "LATE"
+      ? savedFinalWordCount
+      : latestEventWordCount ??
+        latestTrajectoryWordCount ??
+        savedFinalWordCount;
+
+  const wordCountLabel =
+    submission?.status === "SUBMITTED" ||
+    submission?.status === "LATE"
+      ? "Final word count"
+      : "Latest recorded word count";
 
   // --------------------------------------------------
   // LOADING / ERROR
@@ -374,7 +499,9 @@ export default function SubmissionForensicPage() {
           <h2 className="text-lg font-semibold text-white">
             Investigation unavailable
           </h2>
-          <p className="text-sm text-slate-400 mt-2">{error}</p>
+          <p className="text-sm text-slate-400 mt-2">
+            {error}
+          </p>
         </div>
       </DashboardLayout>
     );
@@ -385,9 +512,7 @@ export default function SubmissionForensicPage() {
   // --------------------------------------------------
 
   return (
-    <DashboardLayout
-      title="Forensic Investigation"
-    >
+    <DashboardLayout title="Forensic Investigation">
       <div className="max-w-[1700px] mx-auto space-y-6 pb-8">
 
         {/* HEADER */}
@@ -418,12 +543,16 @@ export default function SubmissionForensicPage() {
         {/* STATISTICS */}
 
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-
           <StatCard
-            label="Final word count"
+            label={wordCountLabel}
             value={totalWords.toLocaleString()}
             icon={FileText}
-            description="Words in submitted document"
+            description={
+              submission?.status === "SUBMITTED" ||
+              submission?.status === "LATE"
+                ? "Words in submitted document"
+                : "Based on the latest recorded activity"
+            }
             color="text-indigo-400"
           />
 
@@ -450,7 +579,6 @@ export default function SubmissionForensicPage() {
             description="Longest recorded idle period"
             color="text-rose-400"
           />
-
         </div>
 
         {/* MAIN INVESTIGATION WORKSPACE */}
@@ -460,7 +588,6 @@ export default function SubmissionForensicPage() {
           {/* EVENT TIMELINE */}
 
           <section className="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-
             <div className="p-4 border-b border-slate-800">
               <div className="flex justify-between items-center mb-3">
                 <div>
@@ -482,8 +609,10 @@ export default function SubmissionForensicPage() {
 
                 <input
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search events..."
+                  onChange={(e) =>
+                    setSearchQuery(e.target.value)
+                  }
+                  placeholder="Search events or document text..."
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
                 />
               </div>
@@ -499,7 +628,9 @@ export default function SubmissionForensicPage() {
                 ].map((filter) => (
                   <button
                     key={filter.value}
-                    onClick={() => setEventFilter(filter.value)}
+                    onClick={() =>
+                      setEventFilter(filter.value)
+                    }
                     className={`px-2.5 py-1.5 rounded-md text-[10px] font-medium transition ${
                       eventFilter === filter.value
                         ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
@@ -533,17 +664,29 @@ export default function SubmissionForensicPage() {
                       };
 
                     const Icon = config.icon;
+                    const selected =
+                      selectedEvent?.id === event.id;
 
-                    const selected = selectedEvent?.id === event.id;
+                    const isLargeInsertion =
+                      event.event_type === "large_insertion";
+
+                    const isLargeDeletion =
+                      event.event_type === "large_deletion";
 
                     return (
                       <button
                         key={event.id}
-                        onClick={() => setSelectedEvent(event)}
+                        onClick={() =>
+                          setSelectedEvent(event)
+                        }
                         className={`w-full flex items-start gap-3 p-3 rounded-xl text-left transition border ${
                           selected
                             ? "bg-indigo-500/10 border-indigo-500/30"
-                            : "border-transparent hover:bg-slate-800/70"
+                            : isLargeInsertion
+                              ? "bg-amber-400/[0.06] border-amber-400/20 hover:bg-amber-400/10"
+                              : isLargeDeletion
+                                ? "bg-rose-400/[0.06] border-rose-400/20 hover:bg-rose-400/10"
+                                : "border-transparent hover:bg-slate-800/70"
                         }`}
                       >
                         <div className={`p-2 rounded-lg shrink-0 ${config.bg}`}>
@@ -552,9 +695,17 @@ export default function SubmissionForensicPage() {
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className={`text-xs font-medium truncate ${
-                              selected ? "text-indigo-300" : "text-slate-200"
-                            }`}>
+                            <span
+                              className={`text-xs font-medium truncate ${
+                                isLargeInsertion
+                                  ? "text-amber-300"
+                                  : isLargeDeletion
+                                    ? "text-rose-300"
+                                    : selected
+                                      ? "text-indigo-300"
+                                      : "text-slate-200"
+                              }`}
+                            >
                               {eventLabel(event.event_type)}
                             </span>
 
@@ -572,6 +723,18 @@ export default function SubmissionForensicPage() {
                               {event.words_affected ?? 0} words
                             </span>
                           </div>
+
+                          {isLargeInsertion && (
+                            <span className="inline-block mt-2 text-[9px] uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2 py-1 rounded">
+                              Bulk addition
+                            </span>
+                          )}
+
+                          {isLargeDeletion && (
+                            <span className="inline-block mt-2 text-[9px] uppercase tracking-wider text-rose-400 bg-rose-400/10 px-2 py-1 rounded">
+                              Bulk deletion
+                            </span>
+                          )}
                         </div>
                       </button>
                     );
@@ -584,7 +747,6 @@ export default function SubmissionForensicPage() {
           {/* DOCUMENT VIEWER */}
 
           <section className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-
             <div className="flex items-center justify-between p-4 border-b border-slate-800">
               <div>
                 <div className="flex items-center gap-2">
@@ -605,7 +767,7 @@ export default function SubmissionForensicPage() {
                 <button
                   onClick={() => setSelectedEvent(null)}
                   className="text-xs text-slate-400 hover:text-white flex items-center gap-1"
-                  title="Clear event selection"
+                  title="Show latest document state"
                 >
                   <X className="w-3.5 h-3.5" />
                   Clear
@@ -620,17 +782,26 @@ export default function SubmissionForensicPage() {
               </div>
 
               <span className="text-[10px] text-slate-500">
-                {documentText.split(/\s+/).filter(Boolean).length.toLocaleString()} words
+                {countWords(documentText).toLocaleString()} words
               </span>
             </div>
 
             <div className="relative min-h-[500px] max-h-[650px] overflow-y-auto p-6 md:p-8">
-
               {documentLoading ? (
                 <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
                   <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
                   <p className="text-xs text-slate-500">
                     Reconstructing document state...
+                  </p>
+                </div>
+              ) : documentError ? (
+                <div className="flex flex-col items-center justify-center min-h-[400px] text-center">
+                  <AlertTriangle className="w-9 h-9 text-amber-400 mb-3" />
+                  <p className="text-sm text-slate-300">
+                    Reconstruction unavailable
+                  </p>
+                  <p className="text-xs text-slate-500 mt-2">
+                    {documentError}
                   </p>
                 </div>
               ) : documentText ? (
@@ -678,9 +849,7 @@ export default function SubmissionForensicPage() {
           {/* EVENT DETAILS */}
 
           <section className="lg:col-span-3 space-y-4">
-
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-
               <div className="p-4 border-b border-slate-800">
                 <div className="flex items-center gap-2">
                   <Zap className="w-4 h-4 text-amber-400" />
@@ -693,7 +862,6 @@ export default function SubmissionForensicPage() {
               <div className="p-4">
                 {selectedEvent ? (
                   <div className="space-y-4">
-
                     <div className="flex items-center gap-3">
                       {(() => {
                         const config =
@@ -723,7 +891,6 @@ export default function SubmissionForensicPage() {
                     </div>
 
                     <div className="space-y-3 pt-2">
-
                       <DetailRow
                         label="Timestamp"
                         value={formatDate(selectedEvent.timestamp)}
@@ -740,13 +907,73 @@ export default function SubmissionForensicPage() {
                       />
 
                       <DetailRow
+                        label="Previous word count"
+                        value={selectedEvent.previous_word_count ?? "—"}
+                      />
+
+                      <DetailRow
+                        label="New word count"
+                        value={selectedEvent.new_word_count ?? "—"}
+                      />
+
+                      <DetailRow
+                        label="Sequence number"
+                        value={selectedEvent.sequence_number ?? "—"}
+                      />
+
+                      <DetailRow
+                        label="Detection source"
+                        value={selectedEvent.source ?? "—"}
+                      />
+
+                      <DetailRow
                         label="Classification confidence"
                         value={formatConfidence(
                           selectedEvent.classification_confidence
                         )}
                       />
-
                     </div>
+
+                    {/* INSERTED TEXT */}
+
+                    {selectedEvent.inserted_text && (
+                      <div className="border border-emerald-500/20 bg-emerald-500/5 rounded-lg p-3">
+                        <p className="text-[10px] uppercase tracking-wider text-emerald-400 mb-2">
+                          Inserted text
+                        </p>
+
+                        <p className="text-xs text-slate-300 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
+                          {selectedEvent.inserted_text}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* DELETED TEXT */}
+
+                    {selectedEvent.deleted_text && (
+                      <div className="border border-rose-500/20 bg-rose-500/5 rounded-lg p-3">
+                        <p className="text-[10px] uppercase tracking-wider text-rose-400 mb-2">
+                          Deleted text
+                        </p>
+
+                        <p className="text-xs text-slate-300 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
+                          {selectedEvent.deleted_text}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* DETECTION METHOD */}
+
+                    {selectedEvent.detection_method && (
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">
+                          Detection method
+                        </p>
+                        <p className="text-xs text-slate-300 break-words">
+                          {selectedEvent.detection_method}
+                        </p>
+                      </div>
+                    )}
 
                     <div className="border-t border-slate-800 pt-3">
                       <p className="text-[10px] uppercase tracking-wider text-slate-500 mb-2">
@@ -775,7 +1002,6 @@ export default function SubmissionForensicPage() {
             {/* ML SIGNALS */}
 
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-
               <div className="p-4 border-b border-slate-800">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -796,7 +1022,6 @@ export default function SubmissionForensicPage() {
               </div>
 
               <div className="p-3 space-y-2 max-h-[400px] overflow-y-auto">
-
                 {mlSignals.length === 0 ? (
                   <div className="text-center py-8">
                     <CheckCircle2 className="w-7 h-7 text-slate-600 mx-auto mb-2" />
@@ -811,7 +1036,6 @@ export default function SubmissionForensicPage() {
                       className="bg-slate-950/70 border border-slate-800 rounded-xl p-3"
                     >
                       <div className="flex justify-between items-start gap-2">
-
                         <p className="text-xs font-medium text-slate-200">
                           {eventLabel(signal.type)}
                         </p>
@@ -823,7 +1047,6 @@ export default function SubmissionForensicPage() {
                         >
                           {signal.severity}
                         </span>
-
                       </div>
 
                       <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">
@@ -840,7 +1063,6 @@ export default function SubmissionForensicPage() {
         {/* WORD COUNT ANALYTICS */}
 
         <section className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-
           <div className="p-5 border-b border-slate-800 flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2">
@@ -861,7 +1083,6 @@ export default function SubmissionForensicPage() {
           </div>
 
           <div className="p-4 md:p-6">
-
             {chartData.length === 0 ? (
               <div className="h-[220px] flex flex-col items-center justify-center">
                 <Activity className="w-8 h-8 text-slate-700 mb-3" />
@@ -878,7 +1099,12 @@ export default function SubmissionForensicPage() {
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart
                       data={chartData}
-                      margin={{ top: 10, right: 15, left: -15, bottom: 5 }}
+                      margin={{
+                        top: 10,
+                        right: 15,
+                        left: -15,
+                        bottom: 5,
+                      }}
                     >
                       <CartesianGrid
                         strokeDasharray="3 3"
@@ -964,7 +1190,6 @@ export default function SubmissionForensicPage() {
             </p>
           </div>
         </div>
-
       </div>
     </DashboardLayout>
   );
