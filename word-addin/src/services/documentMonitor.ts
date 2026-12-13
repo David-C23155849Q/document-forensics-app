@@ -1,7 +1,10 @@
 
 /// <reference types="office-js" />
 
-import { generateClientId, LocalQueueManager } from "./localQueueManager";
+import {
+  generateClientId,
+  LocalQueueManager,
+} from "./localQueueManager";
 
 export interface MonitorConfig {
   snapshotIntervalMs: number;
@@ -23,21 +26,103 @@ export interface MonitorState {
   queueSize: number;
 }
 
+interface TextChange {
+  insertedText: string;
+  deletedText: string;
+  wordsInserted: number;
+  wordsDeleted: number;
+  charactersInserted: number;
+  charactersDeleted: number;
+  position: number;
+}
+
+interface EventData {
+  previousWordCount: number;
+  currentWordCount: number;
+  wordsAffected?: number;
+  charactersAffected?: number;
+  insertedText?: string;
+  deletedText?: string;
+  documentPosition?: number;
+  documentRevision?: number;
+  metadata?: Record<string, unknown>;
+}
+
 function wordCount(text: string): number {
-  return text.trim().length
-    ? text.trim().split(/\s+/).length
-    : 0;
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function getTextChange(
+  previousText: string,
+  currentText: string
+): TextChange | null {
+  if (previousText === currentText) return null;
+
+  let prefix = 0;
+
+  const maxPrefix = Math.min(
+    previousText.length,
+    currentText.length
+  );
+
+  while (
+    prefix < maxPrefix &&
+    previousText[prefix] === currentText[prefix]
+  ) {
+    prefix++;
+  }
+
+  let previousSuffix = previousText.length;
+  let currentSuffix = currentText.length;
+
+  while (
+    previousSuffix > prefix &&
+    currentSuffix > prefix &&
+    previousText[previousSuffix - 1] ===
+      currentText[currentSuffix - 1]
+  ) {
+    previousSuffix--;
+    currentSuffix--;
+  }
+
+  const deletedText = previousText.slice(
+    prefix,
+    previousSuffix
+  );
+
+  const insertedText = currentText.slice(
+    prefix,
+    currentSuffix
+  );
+
+  return {
+    insertedText,
+    deletedText,
+    wordsInserted: wordCount(insertedText),
+    wordsDeleted: wordCount(deletedText),
+    charactersInserted: insertedText.length,
+    charactersDeleted: deletedText.length,
+    position: prefix,
+  };
 }
 
 export class DocumentMonitor {
   private timer: number | null = null;
+
   private sequenceNumber = 0;
+  private documentRevision = 0;
+
   private lastText = "";
   private lastFullSnapshotAt = 0;
   private lastActivityAt = Date.now();
+
   private isIdle = false;
   private isInitialized = false;
   private isTicking = false;
+
+  private isStopped = true;
+  private generation = 0;
 
   constructor(
     private submissionId: number,
@@ -48,22 +133,38 @@ export class DocumentMonitor {
   ) {}
 
   start() {
-    if (this.timer !== null) return;
+    if (!this.isStopped) return;
 
-    // Capture the initial document state immediately.
-    void this.tick();
+    this.isStopped = false;
+    const generation = ++this.generation;
+
+    void this.tick(generation);
 
     this.timer = window.setInterval(
-      () => void this.tick(),
+      () => void this.tick(generation),
       this.config.snapshotIntervalMs
     );
   }
 
   stop() {
+    if (this.isStopped) return;
+
+    this.isStopped = true;
+
+    // Invalidates any asynchronous work from this lifecycle.
+    this.generation++;
+
     if (this.timer !== null) {
       window.clearInterval(this.timer);
       this.timer = null;
     }
+  }
+
+  private isCurrent(generation: number): boolean {
+    return (
+      !this.isStopped &&
+      generation === this.generation
+    );
   }
 
   private async readDocumentText(): Promise<string> {
@@ -76,7 +177,6 @@ export class DocumentMonitor {
 
     return Word.run(async (context) => {
       const body = context.document.body;
-
       body.load("text");
 
       await context.sync();
@@ -85,73 +185,176 @@ export class DocumentMonitor {
     });
   }
 
-  private async tick() {
-    // Prevent concurrent Word API operations.
-    if (this.isTicking) return;
+  private async tick(generation: number) {
+    if (
+      !this.isCurrent(generation) ||
+      this.isTicking
+    ) {
+      return;
+    }
 
     this.isTicking = true;
 
     try {
       const text = await this.readDocumentText();
 
+      if (!this.isCurrent(generation)) return;
+
       const now = Date.now();
 
       const currentWordCount = wordCount(text);
       const previousWordCount = wordCount(this.lastText);
 
-      this.sequenceNumber += 1;
+      this.sequenceNumber++;
 
-      // First successful read establishes the baseline.
-      // Existing document text must not be classified as a new insertion.
+      let contentChanged = false;
+      let changeType = "";
+
       if (!this.isInitialized) {
         this.lastText = text;
         this.lastActivityAt = now;
         this.isInitialized = true;
       } else {
-        const changed = text !== this.lastText;
+        const change = getTextChange(
+          this.lastText,
+          text
+        );
 
-        if (changed) {
+        if (change) {
+          contentChanged = true;
+          this.documentRevision++;
           this.lastActivityAt = now;
 
-          // Notify the application that document activity occurred.
           this.onDocumentActivity?.();
 
           if (this.isIdle) {
             this.isIdle = false;
 
-            await this.queueEvent("idle_ended", {
-              previousWordCount,
-              currentWordCount,
-            });
-          }
-
-          const delta = currentWordCount - previousWordCount;
-
-          if (delta > 0) {
             await this.queueEvent(
-              delta >= this.config.largeInsertionWordThreshold
-                ? "large_insertion"
-                : "insertion",
+              "idle_ended",
               {
                 previousWordCount,
                 currentWordCount,
-                wordsAffected: delta,
-              }
+                metadata: {
+                  document_revision: this.documentRevision,
+                },
+              },
+              generation
             );
-          } else if (delta < 0) {
-            await this.queueEvent("deletion", {
-              previousWordCount,
-              currentWordCount,
-              wordsAffected: Math.abs(delta),
-            });
-          } else {
-            await this.queueEvent("edit", {
-              previousWordCount,
-              currentWordCount,
-            });
+
+            if (!this.isCurrent(generation)) return;
           }
 
+          const {
+            insertedText,
+            deletedText,
+            wordsInserted,
+            wordsDeleted,
+            charactersInserted,
+            charactersDeleted,
+            position,
+          } = change;
+
+          const hasInsertion = insertedText.length > 0;
+          const hasDeletion = deletedText.length > 0;
+
+          const isLargeInsertion =
+            wordsInserted >=
+            this.config.largeInsertionWordThreshold;
+
+          const isLargeDeletion =
+            wordsDeleted >=
+            this.config.largeInsertionWordThreshold;
+
+          const metadata = {
+            inserted_word_count: wordsInserted,
+            deleted_word_count: wordsDeleted,
+            inserted_character_count: charactersInserted,
+            deleted_character_count: charactersDeleted,
+            document_position: position,
+            document_revision: this.documentRevision,
+            detection_method: "office_js_document_state_diff",
+          };
+
+          let pendingEvent:
+            | { type: string; data: EventData }
+            | null = null;
+
+          if (hasInsertion && hasDeletion) {
+            changeType = isLargeInsertion
+              ? "replacement"
+              : "replacement";
+
+            pendingEvent = {
+              type: changeType,
+              data: {
+                previousWordCount,
+                currentWordCount,
+                wordsAffected: wordsInserted,
+                charactersAffected:
+                  charactersInserted + charactersDeleted,
+                insertedText,
+                deletedText,
+                documentPosition: position,
+                documentRevision: this.documentRevision,
+                metadata: {
+                  ...metadata,
+                  large_replacement: isLargeInsertion,
+                },
+              },
+            };
+          } else if (hasInsertion) {
+            changeType = isLargeInsertion
+              ? "large_insertion"
+              : "insertion";
+
+            pendingEvent = {
+              type: changeType,
+              data: {
+                previousWordCount,
+                currentWordCount,
+                wordsAffected: wordsInserted,
+                charactersAffected: charactersInserted,
+                insertedText,
+                documentPosition: position,
+                documentRevision: this.documentRevision,
+                metadata,
+              },
+            };
+          } else if (hasDeletion) {
+            changeType = isLargeDeletion
+              ? "large_deletion"
+              : "deletion";
+
+            pendingEvent = {
+              type: changeType,
+              data: {
+                previousWordCount,
+                currentWordCount,
+                wordsAffected: wordsDeleted,
+                charactersAffected: charactersDeleted,
+                deletedText,
+                documentPosition: position,
+                documentRevision: this.documentRevision,
+                metadata,
+              },
+            };
+          }
+
+          // Advance baseline before asynchronous persistence.
+          // A failed queue write will not cause this same change
+          // to be detected repeatedly on the next polling cycle.
           this.lastText = text;
+
+          if (pendingEvent) {
+            await this.queueEvent(
+              pendingEvent.type,
+              pendingEvent.data,
+              generation
+            );
+
+            if (!this.isCurrent(generation)) return;
+          }
         } else {
           const idleFor = now - this.lastActivityAt;
 
@@ -161,24 +364,29 @@ export class DocumentMonitor {
           ) {
             this.isIdle = true;
 
-            await this.queueEvent("idle_started", {
-              previousWordCount,
-              currentWordCount,
-              metadata: {
-                gap_seconds: idleFor / 1000,
+            await this.queueEvent(
+              "idle_started",
+              {
+                previousWordCount,
+                currentWordCount,
+                metadata: {
+                  gap_seconds: Math.round(idleFor / 1000),
+                  document_revision: this.documentRevision,
+                },
               },
-            });
+              generation
+            );
+
+            if (!this.isCurrent(generation)) return;
           }
         }
       }
 
-      const changed = text !== this.lastText;
+      if (!this.isCurrent(generation)) return;
 
       const dueForFullSnapshot =
         now - this.lastFullSnapshotAt >=
         this.config.fullSnapshotIntervalMs;
-
-      const isFull = dueForFullSnapshot;
 
       await LocalQueueManager.addSnapshot({
         client_snapshot_id: generateClientId("snap"),
@@ -186,21 +394,25 @@ export class DocumentMonitor {
         submission_id: this.submissionId,
         timestamp: new Date(now).toISOString(),
         sequence_number: this.sequenceNumber,
+        document_revision: this.documentRevision,
         word_count: currentWordCount,
         character_count: text.length,
-        content_changed: changed,
-        change_type: changed
-          ? this.classifyChange(previousWordCount, currentWordCount)
-          : "",
+        content_changed: contentChanged,
+        change_type: changeType,
         content: text,
-        force_full: isFull,
+        force_full: dueForFullSnapshot,
       });
 
-      if (isFull) {
+      if (!this.isCurrent(generation)) return;
+
+      if (dueForFullSnapshot) {
         this.lastFullSnapshotAt = now;
       }
 
-      const queueSize = await LocalQueueManager.queueSize();
+      const queueSize =
+        await LocalQueueManager.queueSize();
+
+      if (!this.isCurrent(generation)) return;
 
       this.onStateUpdate({
         wordCount: currentWordCount,
@@ -208,41 +420,24 @@ export class DocumentMonitor {
         queueSize,
       });
     } catch (error) {
-      console.warn(
-        "DocumentMonitor: Word document monitoring failed",
-        error
-      );
+      if (this.isCurrent(generation)) {
+        console.warn(
+          "DocumentMonitor: Word document monitoring failed",
+          error
+        );
+      }
     } finally {
       this.isTicking = false;
     }
   }
 
-  private classifyChange(
-    previousWords: number,
-    currentWords: number
-  ) {
-    const delta = currentWords - previousWords;
-
-    if (delta > 0) {
-      return delta >= this.config.largeInsertionWordThreshold
-        ? "large_insertion"
-        : "insertion";
-    }
-
-    if (delta < 0) return "deletion";
-
-    return "edit";
-  }
-
   private async queueEvent(
     eventType: string,
-    data: {
-      previousWordCount: number;
-      currentWordCount: number;
-      wordsAffected?: number;
-      metadata?: Record<string, unknown>;
-    }
+    data: EventData,
+    generation: number
   ) {
+    if (!this.isCurrent(generation)) return;
+
     await LocalQueueManager.addEvent({
       client_event_id: generateClientId("evt"),
       session_id: this.sessionId,
@@ -250,13 +445,23 @@ export class DocumentMonitor {
       event_type: eventType,
       timestamp: new Date().toISOString(),
       sequence_number: this.sequenceNumber,
+      document_revision:
+        data.documentRevision ?? this.documentRevision,
+      document_position: data.documentPosition ?? null,
       previous_word_count: data.previousWordCount,
       new_word_count: data.currentWordCount,
-      words_affected: data.wordsAffected || 0,
+      words_affected: data.wordsAffected ?? 0,
+      characters_affected: data.charactersAffected ?? 0,
+      inserted_text: data.insertedText ?? "",
+      deleted_text: data.deletedText ?? "",
+      source: "WORD_ADDIN",
       detection_method: "office_js_document_state_diff",
       classification_confidence:
-        eventType === "large_insertion" ? "HIGH" : "MEDIUM",
-      metadata: data.metadata || null,
+        eventType.startsWith("large_") ||
+        data.metadata?.large_replacement === true
+          ? "HIGH"
+          : "MEDIUM",
+      metadata: data.metadata ?? null,
     });
   }
 }

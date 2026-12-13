@@ -279,7 +279,13 @@ export interface DocumentState {
   character_count?: number;
   timestamp?: string;
   snapshot_id?: number | null;
+  event_id?: number;
+  event_sequence?: number | null;
+  event_timestamp?: string;
+  matched_snapshot_sequence?: number | null;
+  message?: string;
 }
+
 
 export interface DocumentComparison {
   before: DocumentState;
@@ -375,20 +381,23 @@ export const Api = {
   // DOCUMENT RECONSTRUCTION
   // -----------------------------------------------
 
-  documentState: (
-    submissionId: number,
-    timestamp?: string
-  ) =>
-    api
-      .get<DocumentState>(
-        `/submissions/${submissionId}/document/state/`,
-        {
-          params: timestamp
+documentState: (
+  submissionId: number,
+  timestamp?: string,
+  eventId?: number
+) =>
+  api
+    .get<DocumentState>(
+      `/submissions/${submissionId}/document/state/`,
+      {
+        params: eventId
+          ? { event_id: eventId }
+          : timestamp
             ? { timestamp }
             : {},
-        }
-      )
-      .then((r) => r.data),
+      }
+    )
+    .then((r) => r.data),
 
   compare: (
     submissionId: number,

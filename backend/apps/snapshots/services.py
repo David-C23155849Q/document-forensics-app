@@ -1,8 +1,12 @@
+
 """
-SnapshotManager: responsible for deciding whether an incoming snapshot is a
-heartbeat (no content change) or requires a full checkpoint, and for
-computing hashes so identical content is never stored twice.
+SnapshotManager: stores document checkpoints and intermediate document states.
+
+Full snapshots are used as reconstruction checkpoints.
+Intermediate snapshots preserve the exact document text in their diff payload,
+so reconstruction does not lose paragraphs, whitespace, or punctuation.
 """
+
 import hashlib
 
 from django.conf import settings
@@ -22,50 +26,101 @@ class SnapshotManager:
 
     def _last_full_snapshot(self):
         return (
-            DocumentSnapshot.objects.filter(submission=self.submission, is_full_snapshot=True)
-            .order_by("-sequence_number")
+            DocumentSnapshot.objects.filter(
+                submission=self.submission,
+                is_full_snapshot=True,
+            )
+            .order_by("-timestamp", "-sequence_number", "-id")
+            .first()
+        )
+
+    def _last_snapshot(self):
+        return (
+            DocumentSnapshot.objects.filter(
+                submission=self.submission,
+            )
+            .order_by("-timestamp", "-sequence_number", "-id")
             .first()
         )
 
     def should_take_full_snapshot(self, timestamp, force=False) -> bool:
         if force:
             return True
+
         last_full = self._last_full_snapshot()
+
         if last_full is None:
             return True
-        interval = settings.FORENSIC_CONFIG["FULL_SNAPSHOT_INTERVAL_SECONDS"]
+
+        interval = settings.FORENSIC_CONFIG[
+            "FULL_SNAPSHOT_INTERVAL_SECONDS"
+        ]
+
         elapsed = (timestamp - last_full.timestamp).total_seconds()
+
         return elapsed >= interval
 
     def ingest(self, payload: dict) -> DocumentSnapshot:
         """
-        payload keys: client_snapshot_id, timestamp (iso str), sequence_number,
-        word_count, character_count, paragraph_count, cursor_position,
-        content, content_changed, change_type, diff, force_full
+        Ingest one document snapshot.
+
+        Intermediate snapshots preserve the exact document state using:
+        {
+            "type": "full_text",
+            "content": "complete document text"
+        }
+
+        This is intentionally lossless. It avoids the whitespace and
+        paragraph-break problems caused by word-based diffs.
         """
+
         client_id = payload.get("client_snapshot_id")
+
+        # Idempotency: do not store an already received snapshot.
         if client_id:
-            existing = DocumentSnapshot.objects.filter(client_snapshot_id=client_id).first()
+            existing = DocumentSnapshot.objects.filter(
+                client_snapshot_id=client_id
+            ).first()
+
             if existing:
-                return existing  # idempotent: duplicate upload, ignore silently
+                return existing
 
         timestamp = payload["timestamp"]
+
         if isinstance(timestamp, str):
             timestamp = parse_datetime(timestamp)
 
-        content = payload.get("content")
-        content_hash = hash_content(content) if content is not None else ""
-        is_full = self.should_take_full_snapshot(timestamp, force=payload.get("force_full", False))
+        if timestamp is None:
+            raise ValueError("Invalid snapshot timestamp.")
 
-        last_snapshot = (
-            DocumentSnapshot.objects.filter(submission=self.submission)
-            .order_by("-sequence_number")
-            .first()
+        content = payload.get("content")
+
+        if content is None:
+            raise ValueError("Snapshot content is missing.")
+
+        if not isinstance(content, str):
+            raise ValueError("Snapshot content must be text.")
+
+        content_hash = hash_content(content)
+
+        last_snapshot = self._last_snapshot()
+
+        is_full = self.should_take_full_snapshot(
+            timestamp,
+            force=payload.get("force_full", False),
         )
 
-        # Avoid storing an identical full document twice in a row.
-        if is_full and last_snapshot and last_snapshot.content_hash == content_hash and content_hash:
-            is_full = False
+        # Preserve exact document state in intermediate snapshots.
+        # Do not use word-based diffs because they can destroy whitespace.
+        if is_full:
+            diff_data = payload.get("diff")
+            full_content = content
+        else:
+            diff_data = {
+                "type": "full_text",
+                "content": content,
+            }
+            full_content = None
 
         snapshot = DocumentSnapshot.objects.create(
             client_snapshot_id=client_id,
@@ -75,15 +130,16 @@ class SnapshotManager:
             sequence_number=payload["sequence_number"],
             document_version=payload.get("document_version", 1),
             word_count=payload.get("word_count", 0),
-            character_count=payload.get("character_count", 0),
+            character_count=payload.get("character_count", len(content)),
             paragraph_count=payload.get("paragraph_count", 0),
             cursor_position=payload.get("cursor_position"),
             content_hash=content_hash,
             content_changed=payload.get("content_changed", False),
             change_type=payload.get("change_type", ""),
-            diff=payload.get("diff"),
-            full_content=content if is_full else None,
+            diff=diff_data,
+            full_content=full_content,
             is_full_snapshot=is_full,
             previous_snapshot=last_snapshot,
         )
+
         return snapshot

@@ -1,13 +1,6 @@
 
 import { styles } from "../../styles/styles";
-
-interface Assignment {
-  id: number | string;
-  title: string;
-  course?: string;
-  deadline?: string;
-  status?: string;
-}
+import type { Assignment } from "../../types";
 
 interface AssignmentListScreenProps {
   assignments: Assignment[];
