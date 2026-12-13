@@ -1,12 +1,15 @@
-
 import axios, {
   AxiosError,
   InternalAxiosRequestConfig,
 } from "axios";
 
+const defaultApiBaseUrl =
+  typeof window !== "undefined"
+    ? `${window.location.protocol}//${window.location.hostname}:8000/api/v1`
+    : "http://localhost:8000/api/v1";
+
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ||
-  "http://localhost:8000/api/v1";
+  import.meta.env.VITE_API_BASE_URL || defaultApiBaseUrl;
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
