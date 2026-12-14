@@ -5,9 +5,11 @@ import {
   BarChart3,
   FileSearch,
   GitCompareArrows,
+  Home,
   LayoutDashboard,
   PlayCircle,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 
 import {
@@ -57,6 +59,11 @@ const navigation = [
     path: "analytics",
     icon: BarChart3,
   },
+  {
+    label: "TRACE AI",
+    path: "trace-ai",
+    icon: Sparkles,
+  },
 ];
 
 export default function InvestigationLayout({
@@ -82,10 +89,7 @@ export default function InvestigationLayout({
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div className="min-w-0">
             <div className="mb-2 flex items-center gap-2">
-              <ShieldCheck
-                size={15}
-                className="text-indigo-400"
-              />
+              <ShieldCheck size={15} className="text-indigo-400" />
 
               <span className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
                 DocuSphere / Forensic Investigation
@@ -121,7 +125,17 @@ export default function InvestigationLayout({
 
         {/* SIDEBAR */}
         <aside className="h-fit rounded-2xl border border-slate-800 bg-slate-900/70 p-3 lg:sticky lg:top-6">
-          <div className="mb-3 px-3 py-2">
+
+          {/* HOME BUTTON */}
+          <button
+            onClick={() => navigate("/")}
+            className="mb-4 flex w-full items-center gap-3 rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3 py-3 text-sm font-medium text-indigo-300 transition hover:border-indigo-400/40 hover:bg-indigo-500/20 hover:text-white"
+          >
+            <Home size={17} />
+            <span>Home / Assignments</span>
+          </button>
+
+          <div className="mb-3 border-t border-slate-800 px-3 pt-4">
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
               Investigation tools
             </p>

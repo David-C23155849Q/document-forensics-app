@@ -318,6 +318,219 @@ export interface DocumentComparison {
   deletions?: string;
 }
 
+
+// --------------------------------------------------
+// TRACE AI TYPES
+// --------------------------------------------------
+
+
+export interface TraceChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface TraceChatRequest {
+  question: string;
+  history: TraceChatMessage[];
+}
+
+export interface TraceChatResponse {
+  assistant: string;
+  submission_id: number;
+  answer: string;
+  model: string;
+  evidence_version: string | null;
+  analysis_notice: string;
+}
+
+
+export interface TraceFinding {
+  finding_id: string;
+  category: string;
+  severity: "high" | "medium" | "low" | "unknown";
+  title: string;
+  observation: string;
+  interpretation: string;
+  supporting_evidence_ids: string[];
+  limitations: string[];
+  lecturer_review_question: string;
+}
+
+export interface TraceAnalysisSummary {
+  message: string;
+  finding_count: number;
+  severity_counts: {
+    high: number;
+    medium: number;
+    low: number;
+    unknown: number;
+  };
+  machine_learning_available: boolean;
+  recorded_event_count: number;
+  writing_session_count: number;
+  snapshot_count: number;
+}
+
+export interface TraceEvidenceEvent {
+  evidence_id: string;
+  event_id: number;
+  event_type: string;
+  timestamp: string;
+  sequence_number: number | null;
+  document_revision: number | null;
+  source: string;
+  words_affected: number;
+  characters_affected: number;
+  previous_word_count: number | null;
+  new_word_count: number | null;
+  classification_confidence: string;
+  detection_method: string;
+  session_id: number | null;
+  metadata: Record<string, unknown>;
+  inserted_text_excerpt: string | null;
+  deleted_text_excerpt: string | null;
+}
+
+export interface TraceSnapshotMetadata {
+  evidence_id: string;
+  snapshot_id: number;
+  timestamp: string;
+  sequence_number: number;
+  document_version: number;
+  word_count: number;
+  character_count: number;
+  paragraph_count: number;
+  content_changed: boolean;
+  is_full_snapshot: boolean;
+  content_hash: string;
+}
+
+export interface TraceFinalDocumentEvidence {
+  available: boolean;
+  evidence_id?: string;
+  message?: string;
+
+  snapshot?: {
+    snapshot_id: number;
+    sequence_number: number;
+    timestamp: string;
+    document_version: number;
+    is_full_snapshot: boolean;
+    content_source: "full_content" | "diff.full_text";
+    content_hash: string;
+  };
+
+  document_statistics?: {
+    calculated_word_count: number;
+    calculated_character_count: number;
+    snapshot_word_count: number;
+    snapshot_character_count: number;
+    submission_word_count: number;
+    submission_character_count: number;
+    word_count_matches_submission: boolean;
+    character_count_matches_submission: boolean;
+  };
+
+  document_excerpt?: string;
+  excerpt_truncated?: boolean;
+  interpretation_note?: string;
+}
+
+export interface TraceAnalysisReport {
+  system: {
+    name: string;
+    product: string;
+    report_version: string;
+    generated_at: string;
+  };
+
+  submission: {
+    submission_id: number;
+    status: string;
+    started_at: string | null;
+    submitted_at: string | null;
+    last_synced_at: string | null;
+    final_word_count: number;
+    final_character_count: number;
+    assignment: {
+      id: number;
+      title: string;
+      code: string;
+      course: string;
+      total_marks: number;
+      minimum_words: number;
+      maximum_words: number;
+      deadline: string | null;
+    };
+    student: {
+      id: number;
+      username: string;
+    };
+  };
+
+  analysis_status:
+    | "completed"
+    | "evidence_retrieved_ml_unavailable";
+
+  summary: TraceAnalysisSummary;
+
+  findings: TraceFinding[];
+
+  evidence: {
+    system: {
+      name: string;
+      product: string;
+      evidence_version: string;
+    };
+
+    submission: TraceAnalysisReport["submission"];
+
+    recorded_evidence: {
+      events: {
+        records: TraceEvidenceEvent[];
+        returned_count: number;
+        maximum_records: number;
+        note: string;
+      };
+
+      writing_sessions: Array<Record<string, unknown>>;
+
+      snapshots: {
+        total_snapshots: number;
+        latest_snapshot: TraceSnapshotMetadata | null;
+        note: string;
+      };
+
+      final_document: TraceFinalDocumentEvidence;
+    };
+
+    calculated_statistics: Record<string, unknown>;
+
+    machine_learning: {
+      available: boolean;
+      analysis_id?: number;
+      model_version?: string;
+      created_at?: string;
+      anomaly_score?: number;
+      score_type?: string;
+      writing_pattern_score?: number;
+      insertion_pattern_score?: number;
+      editing_pattern_score?: number;
+      authorship_consistency_indicator?: number | null;
+      analysis_summary?: string;
+      signals?: MLSignal[];
+      interpretation_warning?: string;
+      message?: string;
+    };
+
+    interpretation_rules: string[];
+    limitations: string[];
+  };
+
+  assessment_notice: string;
+}
+
+
 // --------------------------------------------------
 // API ENDPOINTS
 // --------------------------------------------------
@@ -461,6 +674,31 @@ export const Api = {
       )
       .then((r) => r.data),
 
+
+  
+  // TRACE AI INVESTIGATION
+
+  traceAnalysis: (submissionId: number) =>
+    api
+      .get<TraceAnalysisReport>(
+        `/trace-ai/submissions/${submissionId}/analyze/`
+      )
+      .then((r) => r.data),
+
+  
+  traceChat: (
+      submissionId: number,
+      payload: TraceChatRequest
+    ) =>
+      api
+        .post<TraceChatResponse>(
+          `/trace-ai/submissions/${submissionId}/assistant/`,
+          payload
+        )
+        .then((r) => r.data),
+
+
+      
   // REPORTS
 
   report: (submissionId: number) =>
