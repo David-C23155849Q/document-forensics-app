@@ -2,6 +2,7 @@
 import json
 import logging
 import re
+import math
 
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -12,8 +13,44 @@ from django.conf import settings
 from rest_framework.exceptions import APIException, ValidationError
 
 from apps.trace_ai.evidence_service import TraceEvidenceService
+from apps.trace_ai.llm_client import generate_response
 
 logger = logging.getLogger(__name__)
+
+def redact_common_personal_data(value):
+    """
+    Redact common personal-data patterns before cloud transmission.
+
+    This is a precaution, not guaranteed anonymisation.
+    Names and contextual identifiers may not be detected.
+    """
+    if not isinstance(value, str):
+        return value
+
+    # Email addresses
+    value = re.sub(
+        r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+        "[REDACTED_EMAIL]",
+        value,
+        flags=re.IGNORECASE,
+    )
+
+    # URLs
+    value = re.sub(
+        r"https?://\S+|www\.\S+",
+        "[REDACTED_URL]",
+        value,
+        flags=re.IGNORECASE,
+    )
+
+    # Phone-like sequences
+    value = re.sub(
+        r"(?<!\w)(?:\+?\d[\d\s().-]{7,}\d)(?!\w)",
+        "[REDACTED_PHONE]",
+        value,
+    )
+
+    return value
 
 
 class TraceAssistantService:
@@ -23,7 +60,7 @@ class TraceAssistantService:
     Uses three response paths:
         1. Basic conversation: immediate local responses.
         2. Exact evidence questions: deterministic calculations.
-        3. Complex forensic questions: local Ollama inference.
+        3. Complex forensic questions: configured AI provider inference.
 
     The assistant does not independently determine misconduct.
     """
@@ -412,6 +449,7 @@ GENERAL RESPONSE RULES
             except (TypeError, ValueError):
                 return default
 
+
         def compact_value(value, depth=0):
             if depth >= 4:
                 return "[Nested evidence omitted]"
@@ -429,14 +467,49 @@ GENERAL RESPONSE RULES
                 ]
 
             if isinstance(value, str):
-                return value[:800]
+                return redact_common_personal_data(value[:800])
 
             if value is None or isinstance(value, (int, float, bool)):
                 return value
 
-            return str(value)[:300]
+            return redact_common_personal_data(str(value)[:300])
+
 
         def compact_event(event):
+            raw_metadata = event.get("metadata", {})
+
+            if not isinstance(raw_metadata, dict):
+                raw_metadata = {}
+
+            safe_metadata = {}
+
+            for key in ("duration_seconds", "gap_seconds"):
+                value = raw_metadata.get(key)
+
+                if (
+                    isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                ):
+                    safe_metadata[key] = value
+
+            allow_excerpts = getattr(
+                settings,
+                "TRACE_AI_SEND_TEXT_EXCERPTS",
+                False,
+            )
+
+            inserted_excerpt = ""
+            deleted_excerpt = ""
+
+            if allow_excerpts:
+                inserted_excerpt = redact_common_personal_data(
+                    str(event.get("inserted_text_excerpt") or "")[:1000]
+                )
+
+                deleted_excerpt = redact_common_personal_data(
+                    str(event.get("deleted_text_excerpt") or "")[:500]
+                )
+
             return {
                 "evidence_id": event.get("evidence_id"),
                 "event_id": event.get("event_id"),
@@ -452,14 +525,11 @@ GENERAL RESPONSE RULES
                     "classification_confidence"
                 ),
                 "detection_method": event.get("detection_method"),
-                "inserted_text_excerpt": str(
-                    event.get("inserted_text_excerpt") or ""
-                )[:1000],
-                "deleted_text_excerpt": str(
-                    event.get("deleted_text_excerpt") or ""
-                )[:500],
-                "metadata": compact_value(event.get("metadata", {})),
+                "inserted_text_excerpt": inserted_excerpt,
+                "deleted_text_excerpt": deleted_excerpt,
+                "metadata": safe_metadata,
             }
+
 
         def build_event_interpretation(event):
             """
@@ -719,8 +789,6 @@ GENERAL RESPONSE RULES
                     "word_count",
                     "character_count",
                     "paragraph_count",
-                    "document_name",
-                    "file_name",
                 )
                 if key in final_document
             }
@@ -729,42 +797,120 @@ GENERAL RESPONSE RULES
 
         ml = evidence.get("machine_learning", {})
 
+        if not isinstance(ml, dict):
+            ml = {}
+
+        # Only transmit recognised signal categories and severity labels.
+        allowed_signal_types = {
+            "large_insertion",
+            "extended_inactivity",
+            "insertion_dominant_writing",
+        }
+
+        allowed_severities = {
+            "low",
+            "medium",
+            "high",
+        }
+
+        safe_signals = []
+        raw_signals = ml.get("signals", [])
+
+        if isinstance(raw_signals, list):
+            for signal in raw_signals[:20]:
+                if not isinstance(signal, dict):
+                    continue
+
+                signal_type = signal.get("type")
+                severity = signal.get("severity")
+
+                if (
+                    signal_type in allowed_signal_types
+                    and severity in allowed_severities
+                ):
+                    safe_signals.append({
+                        "type": signal_type,
+                        "severity": severity,
+                    })
+
+        # Accept only finite numerical values.
+        def safe_numeric(value):
+            if isinstance(value, bool):
+                return None
+
+            if not isinstance(value, (int, float)):
+                return None
+
+            if not math.isfinite(value):
+                return None
+
+            return round(float(value), 4)
+
         focused_ml = {
-            "available": ml.get("available"),
-            "analysis_id": ml.get("analysis_id"),
-            "model_version": ml.get("model_version"),
-            "anomaly_score": ml.get("anomaly_score"),
-            "score_type": ml.get("score_type"),
-            "writing_pattern_score": ml.get(
-                "writing_pattern_score"
+            "available": ml.get("available") is True,
+            "score_type": (
+                "heuristic_review_index"
+                if ml.get("score_type") == "heuristic_review_index"
+                else None
             ),
-            "insertion_pattern_score": ml.get(
-                "insertion_pattern_score"
+            "anomaly_score": safe_numeric(
+                ml.get("anomaly_score")
             ),
-            "editing_pattern_score": ml.get(
-                "editing_pattern_score"
+            "writing_pattern_score": safe_numeric(
+                ml.get("writing_pattern_score")
             ),
-            "authorship_consistency_indicator": ml.get(
-                "authorship_consistency_indicator"
+            "insertion_pattern_score": safe_numeric(
+                ml.get("insertion_pattern_score")
             ),
-            "analysis_summary": ml.get("analysis_summary"),
-            "signals": compact_value(ml.get("signals", [])),
-            "interpretation_warning": ml.get(
-                "interpretation_warning"
+            "editing_pattern_score": safe_numeric(
+                ml.get("editing_pattern_score")
             ),
+            "authorship_consistency_indicator": safe_numeric(
+                ml.get("authorship_consistency_indicator")
+            ),
+            "signals": safe_signals,
+        }
+
+        raw_submission = evidence.get("submission", {})
+
+        if not isinstance(raw_submission, dict):
+            raw_submission = {}
+
+        raw_assignment = raw_submission.get("assignment", {})
+
+        if not isinstance(raw_assignment, dict):
+            raw_assignment = {}
+
+        safe_submission = {
+            "status": raw_submission.get("status"),
+            "started_at": raw_submission.get("started_at"),
+            "submitted_at": raw_submission.get("submitted_at"),
+            "last_synced_at": raw_submission.get("last_synced_at"),
+            "final_word_count": raw_submission.get("final_word_count"),
+            "final_character_count": raw_submission.get(
+                "final_character_count"
+            ),
+            "assignment_constraints": {
+                "total_marks": raw_assignment.get("total_marks"),
+                "minimum_words": raw_assignment.get("minimum_words"),
+                "maximum_words": raw_assignment.get("maximum_words"),
+                "deadline": raw_assignment.get("deadline"),
+            },
         }
 
         context = {
-            "submission": compact_value(
-                evidence.get("submission", {})
-            ),
+            "submission": safe_submission,
+
             "question_context": {
-                "question": question,
+                "question": redact_common_personal_data(
+                    str(question or "")
+                ),
                 "focus_event_id": (
                     focus_event.get("evidence_id")
                     if focus_event else None
                 ),
             },
+
             "focus_event": (
                 compact_event(focus_event)
                 if focus_event else None
@@ -780,17 +926,25 @@ GENERAL RESPONSE RULES
                 for event in selected_events
                 if event is not focus_event
             ],
+
             "calculated_statistics": focused_statistics,
             "machine_learning": focused_ml,
             "document_summary": document_summary,
-            "interpretation_rules": evidence.get(
-                "interpretation_rules", []
+
+            "interpretation_rules": compact_value(
+                evidence.get("interpretation_rules", [])
             ),
-            "limitations": evidence.get("limitations", []),
+
+            "limitations": compact_value(
+                evidence.get("limitations", [])
+            ),
+
             "retrieval_metadata": {
                 "original_returned_event_count": original_count,
                 "selected_event_count": len(selected_events),
-                "event_history_note": events_note,
+                "event_history_note": redact_common_personal_data(
+                    str(events_note or "")
+                ),
             },
         }
 
@@ -887,129 +1041,150 @@ GENERAL RESPONSE RULES
         return validated
 
     # ---------------------------------------------------------
-    # OLLAMA
+    # OLLAMA zvarema zve ollama izvi, panoda laptop inodhonza kudarika yangu
+    # ---------------------------------------------------------
+
+    # def call_ollama(self, messages):
+    #     """
+    #     Send an optimized request to the local Ollama model.
+    #     """
+
+    #     url = settings.TRACE_AI_OLLAMA_URL
+    #     model = settings.TRACE_AI_OLLAMA_MODEL
+
+    #     timeout = getattr(
+    #         settings,
+    #         "TRACE_AI_OLLAMA_TIMEOUT",
+    #         360,
+    #     )
+
+    #     payload = {
+    #         "model": model,
+    #         "messages": messages,
+    #         "stream": False,
+    #         "think": False,
+    #         "keep_alive": "30m",
+    #         "options": {
+    #             "temperature": 0.1,
+    #             "num_ctx": 4096,
+    #             "num_predict": 512,
+    #         },
+    #     }
+
+    #     try:
+    #         request_data = json.dumps(payload).encode("utf-8")
+
+    #         request = Request(
+    #             url=url,
+    #             data=request_data,
+    #             headers={"Content-Type": "application/json"},
+    #             method="POST",
+    #         )
+
+    #         prompt_size = sum(
+    #             len(str(message.get("content", "")))
+    #             for message in messages
+    #         )
+
+    #         logger.info(
+    #             "TRACE AI sending request. "
+    #             "Model=%s Messages=%s PromptChars=%s Timeout=%s",
+    #             model,
+    #             len(messages),
+    #             prompt_size,
+    #             timeout,
+    #         )
+
+    #         with urlopen(request, timeout=timeout) as response:
+    #             response_body = response.read().decode("utf-8")
+    #             result = json.loads(response_body)
+
+    #         message = result.get("message", {})
+    #         answer = message.get("content")
+
+    #         if not isinstance(answer, str) or not answer.strip():
+    #             logger.error(
+    #                 "Ollama returned an empty response. Response keys: %s",
+    #                 list(result.keys()),
+    #             )
+
+    #             raise APIException(
+    #                 detail="TRACE AI received an empty response from Ollama."
+    #             )
+
+    #         logger.info(
+    #             "TRACE AI response received. "
+    #             "Model=%s Duration=%s PromptTokens=%s GeneratedTokens=%s",
+    #             model,
+    #             result.get("total_duration"),
+    #             result.get("prompt_eval_count"),
+    #             result.get("eval_count"),
+    #         )
+
+    #         return {
+    #             "answer": answer.strip(),
+    #             "model": model,
+    #             "done": result.get("done", True),
+    #             "total_duration": result.get("total_duration"),
+    #         }
+
+    #     except HTTPError as exc:
+    #         error_body = exc.read().decode(
+    #             "utf-8",
+    #             errors="replace",
+    #         )
+
+    #         logger.exception(
+    #             "Ollama HTTP error. Status=%s Body=%s",
+    #             exc.code,
+    #             error_body[:1000],
+    #         )
+
+    #         raise APIException(
+    #             detail=f"Ollama returned HTTP {exc.code}: {error_body[:500]}"
+    #         )
+
+    #     except (URLError, TimeoutError, OSError) as exc:
+    #         logger.exception(
+    #             "TRACE AI Ollama request failed. Type=%s Details=%s",
+    #             type(exc).__name__,
+    #             str(exc),
+    #         )
+
+    #         raise APIException(
+    #             detail=(
+    #                 f"Ollama request failed: "
+    #                 f"{type(exc).__name__}: {str(exc)}"
+    #             )
+    #         )
+
+    #     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+    #         logger.exception("Invalid response received from Ollama.")
+
+    #         raise APIException(
+    #             detail=f"Invalid Ollama response: {str(exc)}"
+    #         )
+
+
+    # ---------------------------------------------------------
+    # AI PROVIDER
     # ---------------------------------------------------------
 
     def call_ollama(self, messages):
         """
-        Send an optimized request to the local Ollama model.
+        Send forensic analysis prompts through the configured
+        TRACE AI provider (Groq or Ollama).
+
+        The method name is retained to avoid breaking existing
+        internal references.
         """
 
-        url = settings.TRACE_AI_OLLAMA_URL
-        model = settings.TRACE_AI_OLLAMA_MODEL
-
-        timeout = getattr(
-            settings,
-            "TRACE_AI_OLLAMA_TIMEOUT",
-            360,
+        return generate_response(
+            messages=messages,
+            temperature=0.1,
+            max_tokens=512,
         )
 
-        payload = {
-            "model": model,
-            "messages": messages,
-            "stream": False,
-            "think": False,
-            "keep_alive": "30m",
-            "options": {
-                "temperature": 0.1,
-                "num_ctx": 4096,
-                "num_predict": 512,
-            },
-        }
-
-        try:
-            request_data = json.dumps(payload).encode("utf-8")
-
-            request = Request(
-                url=url,
-                data=request_data,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-
-            prompt_size = sum(
-                len(str(message.get("content", "")))
-                for message in messages
-            )
-
-            logger.info(
-                "TRACE AI sending request. "
-                "Model=%s Messages=%s PromptChars=%s Timeout=%s",
-                model,
-                len(messages),
-                prompt_size,
-                timeout,
-            )
-
-            with urlopen(request, timeout=timeout) as response:
-                response_body = response.read().decode("utf-8")
-                result = json.loads(response_body)
-
-            message = result.get("message", {})
-            answer = message.get("content")
-
-            if not isinstance(answer, str) or not answer.strip():
-                logger.error(
-                    "Ollama returned an empty response. Response keys: %s",
-                    list(result.keys()),
-                )
-
-                raise APIException(
-                    detail="TRACE AI received an empty response from Ollama."
-                )
-
-            logger.info(
-                "TRACE AI response received. "
-                "Model=%s Duration=%s PromptTokens=%s GeneratedTokens=%s",
-                model,
-                result.get("total_duration"),
-                result.get("prompt_eval_count"),
-                result.get("eval_count"),
-            )
-
-            return {
-                "answer": answer.strip(),
-                "model": model,
-                "done": result.get("done", True),
-                "total_duration": result.get("total_duration"),
-            }
-
-        except HTTPError as exc:
-            error_body = exc.read().decode(
-                "utf-8",
-                errors="replace",
-            )
-
-            logger.exception(
-                "Ollama HTTP error. Status=%s Body=%s",
-                exc.code,
-                error_body[:1000],
-            )
-
-            raise APIException(
-                detail=f"Ollama returned HTTP {exc.code}: {error_body[:500]}"
-            )
-
-        except (URLError, TimeoutError, OSError) as exc:
-            logger.exception(
-                "TRACE AI Ollama request failed. Type=%s Details=%s",
-                type(exc).__name__,
-                str(exc),
-            )
-
-            raise APIException(
-                detail=(
-                    f"Ollama request failed: "
-                    f"{type(exc).__name__}: {str(exc)}"
-                )
-            )
-
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            logger.exception("Invalid response received from Ollama.")
-
-            raise APIException(
-                detail=f"Invalid Ollama response: {str(exc)}"
-            )
 
     # ---------------------------------------------------------
     # MAIN ASSISTANT ENTRY POINT
@@ -1021,7 +1196,7 @@ GENERAL RESPONSE RULES
         Route messages to the appropriate TRACE AI engine.
 
         GENERAL:
-            Natural conversation using local Ollama.
+            Natural conversation through the configured AI provider.
             No forensic evidence retrieval.
 
         FORENSIC:
@@ -1033,6 +1208,21 @@ GENERAL RESPONSE RULES
 
         question = self.validate_question(question)
         history = self.validate_history(history)
+
+        # Prepare privacy-filtered copies for cloud transmission.
+        # Keep the original question/history for local routing.
+
+        cloud_question = redact_common_personal_data(question)
+
+        cloud_history = []
+
+        for message in history:
+            cloud_history.append({
+                "role": message["role"],
+                "content": redact_common_personal_data(
+                    message["content"]
+                ),
+            })
 
         # -------------------------------------------------
         # STEP 1: CLASSIFY USER INTENT
@@ -1058,8 +1248,8 @@ GENERAL RESPONSE RULES
             general_service = GeneralConversationService()
 
             result = general_service.ask(
-                question=question,
-                history=history,
+                question=cloud_question,
+                history=cloud_history,
             )
 
             return {
@@ -1119,7 +1309,7 @@ GENERAL RESPONSE RULES
 
         evidence_context = self.build_evidence_context(
             evidence,
-            question=question,
+            question=cloud_question,
             history=history,
         )
 
@@ -1142,11 +1332,11 @@ GENERAL RESPONSE RULES
             },
         ]
 
-        messages.extend(history)
+        messages.extend(cloud_history)
 
         messages.append({
             "role": "user",
-            "content": question,
+            "content": cloud_question,
         })
 
         result = self.call_ollama(messages)

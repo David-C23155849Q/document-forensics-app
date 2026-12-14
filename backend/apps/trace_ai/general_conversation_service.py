@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 
 from django.conf import settings
 from rest_framework.exceptions import APIException
+from apps.trace_ai.llm_client import generate_response
 
 
 logger = logging.getLogger(__name__)
@@ -17,7 +18,7 @@ class GeneralConversationService:
     Handles ordinary TRACE AI conversations independently
     of forensic evidence and submission analysis.
 
-    Uses the locally hosted Ollama model.
+    Uses the configured TRACE AI provider (Groq or Ollama).
     """
 
     SYSTEM_PROMPT = """
@@ -66,13 +67,10 @@ You are TRACE AI. Be useful, natural and engaging.
 """
 
     def __init__(self):
-        self.model = settings.TRACE_AI_OLLAMA_MODEL
-        self.url = settings.TRACE_AI_OLLAMA_URL
-
-        self.timeout = getattr(
+        self.provider = getattr(
             settings,
-            "TRACE_AI_OLLAMA_TIMEOUT",
-            360,
+            "TRACE_AI_PROVIDER",
+            "groq",
         )
 
     def build_messages(self, question, history=None):
@@ -99,9 +97,11 @@ You are TRACE AI. Be useful, natural and engaging.
 
         return messages
 
+   
     def ask(self, question, history=None):
         """
-        Generate a natural general conversation response.
+        Generate a natural general conversation response
+        through the configured TRACE AI provider.
         """
 
         messages = self.build_messages(
@@ -109,95 +109,16 @@ You are TRACE AI. Be useful, natural and engaging.
             history=history,
         )
 
-        payload = {
-            "model": self.model,
-            "messages": messages,
-            "stream": False,
-            "think": False,
-            "keep_alive": "30m",
-            "options": {
-                "temperature": 0.7,
-                "num_ctx": 4096,
-                "num_predict": 256,
-            },
+        result = generate_response(
+            messages=messages,
+            temperature=0.7,
+            max_tokens=256,
+        )
+
+        return {
+            "answer": result["answer"],
+            "model": result["model"],
+            "done": result.get("done", True),
+            "total_duration": result.get("total_duration"),
         }
 
-        try:
-            request = Request(
-                url=self.url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                },
-                method="POST",
-            )
-
-            logger.info(
-                "TRACE AI general conversation request. Model=%s Messages=%s",
-                self.model,
-                len(messages),
-            )
-
-            with urlopen(request, timeout=self.timeout) as response:
-                response_body = response.read().decode("utf-8")
-                result = json.loads(response_body)
-
-            answer = result.get("message", {}).get("content")
-
-            if not isinstance(answer, str) or not answer.strip():
-                raise APIException(
-                    detail="TRACE AI received an empty response."
-                )
-
-            logger.info(
-                "TRACE AI general response received. "
-                "Duration=%s PromptTokens=%s GeneratedTokens=%s",
-                result.get("total_duration"),
-                result.get("prompt_eval_count"),
-                result.get("eval_count"),
-            )
-
-            return {
-                "answer": answer.strip(),
-                "model": self.model,
-                "done": result.get("done", True),
-                "total_duration": result.get("total_duration"),
-            }
-
-        except HTTPError as exc:
-            error_body = exc.read().decode(
-                "utf-8",
-                errors="replace",
-            )
-
-            logger.exception(
-                "TRACE AI general conversation HTTP error."
-            )
-
-            raise APIException(
-                detail=(
-                    f"Ollama returned HTTP {exc.code}: "
-                    f"{error_body[:500]}"
-                )
-            )
-
-        except (URLError, TimeoutError, OSError) as exc:
-            logger.exception(
-                "TRACE AI general conversation request failed."
-            )
-
-            raise APIException(
-                detail=(
-                    f"General conversation failed: "
-                    f"{type(exc).__name__}: {str(exc)}"
-                )
-            )
-
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-            logger.exception(
-                "Invalid general conversation response from Ollama."
-            )
-
-            raise APIException(
-                detail=f"Invalid Ollama response: {str(exc)}"
-            )
