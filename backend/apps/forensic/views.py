@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.utils.dateparse import parse_datetime
+from apps.snapshots.models import DocumentSnapshot
 from rest_framework import permissions
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -351,19 +352,99 @@ class DocumentStateView(APIView):
         return Response(state)
 
 
+
 class CompareView(APIView):
-    """GET /submissions/{id}/compare/?before=snapshot_id&after=snapshot_id"""
+    """
+    GET /submissions/{id}/compare/
+
+    Event comparison:
+        ?event_id=1061
+
+    Snapshot comparison:
+        ?before=12&after=15
+    """
+
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, submission_id):
-        submission = Submission.objects.filter(id=submission_id).first()
+        submission = Submission.objects.filter(
+            id=submission_id
+        ).first()
+
         if not submission:
-            return Response({"detail": "Not found."}, status=404)
+            return Response(
+                {"detail": "Not found."},
+                status=404,
+            )
+
         _check_access(request.user, submission)
+
+        service = DocumentReconstructionService(submission)
+
+        # Event-based before-and-after comparison
+        event_id = request.query_params.get("event_id")
+
+        if event_id:
+            try:
+                event_id = int(event_id)
+                if event_id <= 0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "Invalid event_id."},
+                    status=400,
+                )
+
+            try:
+                result = service.compare_event(event_id)
+            except ForensicEvent.DoesNotExist:
+                return Response(
+                    {"detail": "Event not found."},
+                    status=404,
+                )
+
+            return Response(result)
+
+        # Existing snapshot-based comparison
         before_id = request.query_params.get("before")
         after_id = request.query_params.get("after")
-        service = DocumentReconstructionService(submission)
-        return Response(service.compare_snapshots(before_id, after_id))
+
+        if not before_id or not after_id:
+            return Response(
+                {
+                    "detail": (
+                        "Provide event_id or both before and "
+                        "after snapshot IDs."
+                    )
+                },
+                status=400,
+            )
+
+        try:
+            before_id = int(before_id)
+            after_id = int(after_id)
+
+            if before_id <= 0 or after_id <= 0:
+                raise ValueError
+
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "Invalid snapshot IDs."},
+                status=400,
+            )
+
+        try:
+            result = service.compare_snapshots(
+                before_id,
+                after_id,
+            )
+        except DocumentSnapshot.DoesNotExist:
+            return Response(
+                {"detail": "Snapshot not found."},
+                status=404,
+            )
+
+        return Response(result)
 
 
 class ReplayView(APIView):
