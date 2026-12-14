@@ -11,6 +11,8 @@ urlpatterns = [
     path("api/v1/", include("apps.events.urls")),
     path("api/v1/", include("apps.forensic.urls")),
     path("api/v1/", include("apps.ml_analysis.urls")),
+    path("api/v1/", include("apps.trace_ai.urls")),
     path("api/v1/", include("apps.reports.urls")),
     path("api/v1/", include("apps.audit.urls")),
+
 ]

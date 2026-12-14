@@ -37,8 +37,10 @@ INSTALLED_APPS = [
     "apps.events",
     "apps.forensic",
     "apps.ml_analysis",
+    "apps.trace_ai",
     "apps.reports",
     "apps.audit",
+    
 ]
 
 MIDDLEWARE = [

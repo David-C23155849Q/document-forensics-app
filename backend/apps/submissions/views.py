@@ -1,5 +1,7 @@
 
 from django.utils import timezone
+from django.db import transaction
+
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -7,6 +9,8 @@ from rest_framework.response import Response
 
 from apps.assignments.models import Assignment
 from apps.audit.services import log_action
+from apps.snapshots.models import DocumentSnapshot
+
 from .models import Submission
 from .serializers import SubmissionSerializer
 
@@ -108,6 +112,48 @@ class SubmissionViewSet(viewsets.ModelViewSet):
             )
         )
 
+    @staticmethod
+    def get_final_document_counts(submission):
+        """
+        Retrieve the latest complete document state and calculate
+        authoritative final word and character counts.
+
+        Supports both full snapshots and lossless full_text diffs.
+        """
+
+        snapshots = (
+            DocumentSnapshot.objects
+            .filter(submission=submission)
+            .order_by("-sequence_number", "-timestamp", "-id")
+        )
+
+        for snapshot in snapshots.iterator():
+            content = None
+
+            if snapshot.full_content is not None:
+                content = snapshot.full_content
+
+            elif (
+                isinstance(snapshot.diff, dict)
+                and snapshot.diff.get("type") == "full_text"
+                and isinstance(snapshot.diff.get("content"), str)
+            ):
+                content = snapshot.diff["content"]
+
+            if content is not None:
+                words = len(content.split())
+                characters = len(content)
+
+                return words, characters
+
+        raise ValidationError({
+            "detail": (
+                "Submission cannot be finalized because no complete "
+                "document snapshot is available. Please synchronize "
+                "the document and try again."
+            )
+        })
+
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):
         """Finalize a student's assignment submission."""
@@ -126,27 +172,36 @@ class SubmissionViewSet(viewsets.ModelViewSet):
 
         now = timezone.now()
 
+        final_word_count, final_character_count = (
+            self.get_final_document_counts(submission)
+        )
+
         if now > submission.assignment.deadline:
             submission.status = Submission.Status.LATE
         else:
             submission.status = Submission.Status.SUBMITTED
 
         submission.submitted_at = now
+        submission.final_word_count = final_word_count
+        submission.final_character_count = final_character_count
 
-        submission.save(
-            update_fields=[
-                "status",
-                "submitted_at",
-                "updated_at",
-            ]
-        )
+        with transaction.atomic():
+            submission.save(
+                update_fields=[
+                    "status",
+                    "submitted_at",
+                    "final_word_count",
+                    "final_character_count",
+                    "updated_at",
+                ]
+            )
 
-        log_action(
-            request.user,
-            "submission.submitted",
-            submission,
-            request
-        )
+            log_action(
+                request.user,
+                "submission.submitted",
+                submission,
+                request
+            )
 
         return Response(
             SubmissionSerializer(submission).data,
