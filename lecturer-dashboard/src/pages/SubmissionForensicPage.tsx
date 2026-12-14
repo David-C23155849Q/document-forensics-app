@@ -8,19 +8,16 @@ import DashboardLayout from "../components/DashboardLayout";
 import { useForensicData } from "./submission-forensic/hooks/useForensicData";
 import { useDocumentReconstruction } from "./submission-forensic/hooks/useDocumentReconstruction";
 
-import ForensicHeader from "./submission-forensic/components/ForensicHeader";
-import ForensicStats from "./submission-forensic/components/ForensicStats";
-import ForensicDisclaimer from "./submission-forensic/components/ForensicDisclaimer";
-
-import InvestigationWorkspace from "./submission-forensic/sections/InvestigationWorkspace";
+import InvestigationLayout from "./submission-forensic/InvestigationLayout";
 
 import type {
   ChartPoint,
   HighlightedText,
 } from "./submission-forensic/forensicTypes";
 
+import type { InvestigationData } from "./submission-forensic/investigationTypes";
+
 import {
-  eventLabel,
   formatTime,
   getTotalWords,
   findInsertedText,
@@ -32,8 +29,10 @@ export default function SubmissionForensicPage() {
   const { id } = useParams<{ id: string }>();
 
   // --------------------------------------------------
-  // Investigation data
+  // INVESTIGATION DATA
   // --------------------------------------------------
+
+  const forensic = useForensicData(id);
 
   const {
     submission,
@@ -42,25 +41,26 @@ export default function SubmissionForensicPage() {
     loading,
     error,
     selectedEvent,
-    setSelectedEvent,
-  } = useForensicData(id);
+  } = forensic;
 
   // --------------------------------------------------
-  // Document reconstruction
+  // DOCUMENT RECONSTRUCTION
   // --------------------------------------------------
 
-  const {
-    documentText,
-    documentLoading,
-    documentError,
-  } = useDocumentReconstruction(
+  const reconstruction = useDocumentReconstruction(
     id,
     submission,
     selectedEvent
   );
 
+  const {
+    documentText,
+    documentLoading,
+    documentError,
+  } = reconstruction;
+
   // --------------------------------------------------
-  // Timeline controls
+  // TIMELINE CONTROLS
   // --------------------------------------------------
 
   const [eventFilter, setEventFilter] =
@@ -69,7 +69,7 @@ export default function SubmissionForensicPage() {
   const [searchQuery, setSearchQuery] = useState("");
 
   // --------------------------------------------------
-  // Word-count trajectory
+  // WORD COUNT TRAJECTORY
   // --------------------------------------------------
 
   const chartData = useMemo<ChartPoint[]>(() => {
@@ -122,7 +122,7 @@ export default function SubmissionForensicPage() {
   }, [analytics]);
 
   // --------------------------------------------------
-  // Selected event highlighting
+  // SELECTED EVENT HIGHLIGHTING
   // --------------------------------------------------
 
   const highlightedText = useMemo<HighlightedText | null>(() => {
@@ -154,7 +154,7 @@ export default function SubmissionForensicPage() {
   }, [selectedEvent, documentText]);
 
   // --------------------------------------------------
-  // Investigation statistics
+  // INVESTIGATION STATISTICS
   // --------------------------------------------------
 
   const statistics = useMemo(() => {
@@ -242,12 +242,12 @@ export default function SubmissionForensicPage() {
   }, [analytics, events, submission, chartData, documentText]);
 
   // --------------------------------------------------
-  // Loading state
+  // LOADING STATE
   // --------------------------------------------------
 
   if (loading) {
     return (
-      <DashboardLayout>
+      <DashboardLayout title="Forensic Investigation">
         <div className="flex min-h-[60vh] items-center justify-center">
           <div className="flex items-center gap-3 text-slate-400">
             <Loader2
@@ -265,12 +265,12 @@ export default function SubmissionForensicPage() {
   }
 
   // --------------------------------------------------
-  // Error state
+  // ERROR STATE
   // --------------------------------------------------
 
   if (error || !submission) {
     return (
-      <DashboardLayout>
+      <DashboardLayout title="Forensic Investigation">
         <div className="mx-auto mt-12 max-w-xl rounded-2xl border border-rose-400/20 bg-rose-400/5 p-6">
           <div className="flex items-center gap-3">
             <AlertCircle
@@ -293,14 +293,30 @@ export default function SubmissionForensicPage() {
   }
 
   // --------------------------------------------------
-  // Main investigation page
+  // SHARED INVESTIGATION CONTEXT
+  // --------------------------------------------------
+
+  const investigationContext: InvestigationData = {
+    forensic,
+    reconstruction,
+    submissionId: Number(id),
+    chartData,
+    highlightedText,
+    statistics,
+    eventFilter,
+    setEventFilter,
+    searchQuery,
+    setSearchQuery,
+  };
+
+  // --------------------------------------------------
+  // INVESTIGATION WORKSPACE
   // --------------------------------------------------
 
   return (
-    <DashboardLayout>
-      <div className="mx-auto max-w-[1800px] space-y-7 pb-10">
-
-        <ForensicHeader
+    <DashboardLayout title="Forensic Investigation">
+      <div className="mx-auto max-w-[1800px] pb-10">
+        <InvestigationLayout
           studentName={
             submission.student_name || "Unknown Student"
           }
@@ -308,37 +324,8 @@ export default function SubmissionForensicPage() {
             submission.assignment_title || "Untitled Assignment"
           }
           status={submission.status}
+          context={investigationContext}
         />
-
-        <ForensicStats
-          totalWords={statistics.totalWords}
-          wordCountLabel={statistics.wordCountLabel}
-          totalEvents={statistics.totalEvents}
-          largeInsertions={statistics.largeInsertions}
-          longestInactivity={statistics.longestInactivity}
-        />
-
-        <InvestigationWorkspace
-          events={events}
-          selectedEvent={selectedEvent}
-          onSelectEvent={setSelectedEvent}
-          eventFilter={eventFilter}
-          onFilterChange={setEventFilter}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          documentText={documentText}
-          highlightedText={highlightedText}
-          documentLoading={documentLoading}
-          documentError={documentError}
-          chartData={chartData}
-          largeInsertions={statistics.largeInsertions}
-          largeDeletions={statistics.largeDeletions}
-          totalEvents={statistics.totalEvents}
-          longestInactivity={statistics.longestInactivity}
-        />
-
-        <ForensicDisclaimer />
-
       </div>
     </DashboardLayout>
   );

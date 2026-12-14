@@ -1,3 +1,4 @@
+
 import axios, {
   AxiosError,
   InternalAxiosRequestConfig,
@@ -34,10 +35,7 @@ api.interceptors.request.use(
   }
 );
 
-export async function login(
-  username: string,
-  password: string
-) {
+export async function login(username: string, password: string) {
   const { data } = await api.post("/auth/login/", {
     username,
     password,
@@ -90,16 +88,10 @@ export function isAuthenticated() {
 export function getApiError(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const axiosError = error as AxiosError<any>;
-
     const data = axiosError.response?.data;
 
-    if (typeof data === "string") {
-      return data;
-    }
-
-    if (data?.detail) {
-      return data.detail;
-    }
+    if (typeof data === "string") return data;
+    if (data?.detail) return data.detail;
 
     if (data && typeof data === "object") {
       return Object.entries(data)
@@ -179,40 +171,27 @@ export interface Submission {
 export interface ForensicEventRow {
   id: number;
   client_event_id?: string | null;
-
   submission?: number;
   session?: number | null;
-
   event_type: string;
   timestamp: string;
-
   sequence_number?: number | null;
   document_revision?: number | null;
-
   source?: string;
-
   document_position?: number | null;
   paragraph_index?: number | null;
   character_offset?: number | null;
-
   words_affected: number;
   characters_affected: number;
-
   inserted_text?: string | null;
   deleted_text?: string | null;
-
   previous_word_count?: number | null;
   new_word_count?: number | null;
-
   snapshot_before?: number | null;
   snapshot_after?: number | null;
-
   detection_method?: string;
-
   classification_confidence: string;
-
   metadata?: Record<string, unknown> | null;
-
   created_at?: string;
 }
 
@@ -244,13 +223,11 @@ export interface WordCountPoint {
 
 export interface AnalyticsResponse {
   word_count_trajectory: WordCountPoint[];
-
   sessions: {
     session_count: number;
     total_active_seconds: number;
     total_idle_seconds: number;
   };
-
   events: {
     counts_by_type: Record<string, number>;
     total_events: number;
@@ -279,6 +256,7 @@ export interface DocumentState {
   character_count?: number;
   timestamp?: string;
   snapshot_id?: number | null;
+  snapshot_sequence?: number | null;
   event_id?: number;
   event_sequence?: number | null;
   event_timestamp?: string;
@@ -286,10 +264,56 @@ export interface DocumentState {
   message?: string;
 }
 
+export interface ReplayFrame {
+  timestamp: string;
+  snapshot_id: number | null;
+  snapshot_sequence: number | null;
+  word_count: number;
+  character_count: number;
+  content: string;
+}
+
+// --------------------------------------------------
+// DOCUMENT COMPARISON TYPES
+// --------------------------------------------------
+
+export interface DocumentDiffOperation {
+  op: "insert" | "delete" | "replace";
+  old_words: string[];
+  new_words: string[];
+  old_start: number;
+  new_start: number;
+}
+
+export interface DocumentComparisonSummary {
+  inserted_words: number;
+  deleted_words: number;
+  replaced_words: number;
+  replacement_operations: number;
+  total_change_operations: number;
+  before_word_count: number;
+  after_word_count: number;
+  net_word_change: number;
+}
+
+export interface DocumentComparisonEvent {
+  id: number;
+  event_type?: string;
+  timestamp?: string;
+  sequence_number?: number | null;
+  words_affected?: number;
+  characters_affected?: number;
+}
 
 export interface DocumentComparison {
+  event?: DocumentComparisonEvent;
   before: DocumentState;
   after: DocumentState;
+  diff?: DocumentDiffOperation[];
+  summary?: DocumentComparisonSummary;
+  comparison_available?: boolean;
+
+  // Legacy snapshot comparison fields
   additions?: string;
   deletions?: string;
 }
@@ -299,26 +323,18 @@ export interface DocumentComparison {
 // --------------------------------------------------
 
 export const Api = {
-  // -----------------------------------------------
   // ASSIGNMENTS
-  // -----------------------------------------------
 
   assignments: () =>
     api
-      .get<Assignment[] | { results: Assignment[] }>(
-        "/assignments/"
-      )
+      .get<Assignment[] | { results: Assignment[] }>("/assignments/")
       .then((r) => r.data),
 
   assignment: (id: number) =>
-    api
-      .get<Assignment>(`/assignments/${id}/`)
-      .then((r) => r.data),
+    api.get<Assignment>(`/assignments/${id}/`).then((r) => r.data),
 
   createAssignment: (payload: AssignmentPayload) =>
-    api
-      .post<Assignment>("/assignments/", payload)
-      .then((r) => r.data),
+    api.post<Assignment>("/assignments/", payload).then((r) => r.data),
 
   updateAssignment: (
     id: number,
@@ -328,35 +344,25 @@ export const Api = {
       .patch<Assignment>(`/assignments/${id}/`, payload)
       .then((r) => r.data),
 
-  // -----------------------------------------------
   // SUBMISSIONS
-  // -----------------------------------------------
 
   submissionsForAssignment: (assignmentId: number) =>
     api
-      .get<
-        { results: Submission[] } | Submission[]
-      >(`/submissions/?assignment=${assignmentId}`)
+      .get<{ results: Submission[] } | Submission[]>(
+        `/submissions/?assignment=${assignmentId}`
+      )
       .then((r) =>
-        Array.isArray(r.data)
-          ? r.data
-          : r.data.results ?? []
+        Array.isArray(r.data) ? r.data : r.data.results ?? []
       ),
 
   submission: (id: number) =>
-    api
-      .get<Submission>(`/submissions/${id}/`)
-      .then((r) => r.data),
+    api.get<Submission>(`/submissions/${id}/`).then((r) => r.data),
 
-  // -----------------------------------------------
   // FORENSIC TIMELINE
-  // -----------------------------------------------
 
   timeline: (submissionId: number) =>
     api
-      .get<TimelineDay[]>(
-        `/submissions/${submissionId}/timeline/`
-      )
+      .get<TimelineDay[]>(`/submissions/${submissionId}/timeline/`)
       .then((r) => r.data),
 
   events: (
@@ -364,40 +370,49 @@ export const Api = {
     params?: Record<string, string>
   ) =>
     api
-      .get<
-        { results: ForensicEventRow[] } |
-        ForensicEventRow[]
-      >(
+      .get<{ results: ForensicEventRow[] } | ForensicEventRow[]>(
         `/submissions/${submissionId}/events/`,
         { params }
       )
       .then((r) =>
-        Array.isArray(r.data)
-          ? r.data
-          : r.data.results ?? []
+        Array.isArray(r.data) ? r.data : r.data.results ?? []
       ),
 
-  // -----------------------------------------------
   // DOCUMENT RECONSTRUCTION
-  // -----------------------------------------------
 
-documentState: (
-  submissionId: number,
-  timestamp?: string,
-  eventId?: number
-) =>
-  api
-    .get<DocumentState>(
-      `/submissions/${submissionId}/document/state/`,
-      {
-        params: eventId
-          ? { event_id: eventId }
-          : timestamp
-            ? { timestamp }
-            : {},
-      }
-    )
-    .then((r) => r.data),
+  documentState: (
+    submissionId: number,
+    timestamp?: string,
+    eventId?: number
+  ) =>
+    api
+      .get<DocumentState>
+      (
+        `/submissions/${submissionId}/document/state/`,
+        {
+          params: eventId
+            ? { event_id: eventId }
+            : timestamp
+              ? { timestamp }
+              : {},
+        }
+      )
+      .then((r) => r.data),
+
+  // DOCUMENT PLAYBACK
+
+  replay: (submissionId: number, step = 2) =>
+    api
+      .get<ReplayFrame[]>(
+        `/submissions/${submissionId}/replay/`,
+        {
+          params: { step },
+        }
+      )
+      .then((r) => r.data),
+  
+
+  // Existing snapshot-based comparison
 
   compare: (
     submissionId: number,
@@ -408,17 +423,27 @@ documentState: (
       .get<DocumentComparison>(
         `/submissions/${submissionId}/compare/`,
         {
-          params: {
-            before,
-            after,
-          },
+          params: { before, after },
         }
       )
       .then((r) => r.data),
 
-  // -----------------------------------------------
+  // New event-based comparison
+
+  compareEvent: (
+    submissionId: number,
+    eventId: number
+  ) =>
+    api
+      .get<DocumentComparison>(
+        `/submissions/${submissionId}/compare/`,
+        {
+          params: { event_id: eventId },
+        }
+      )
+      .then((r) => r.data),
+
   // ANALYTICS
-  // -----------------------------------------------
 
   analytics: (submissionId: number) =>
     api
@@ -427,9 +452,7 @@ documentState: (
       )
       .then((r) => r.data),
 
-  // -----------------------------------------------
   // MACHINE LEARNING ANALYSIS
-  // -----------------------------------------------
 
   mlAnalysis: (submissionId: number) =>
     api
@@ -438,9 +461,7 @@ documentState: (
       )
       .then((r) => r.data),
 
-  // -----------------------------------------------
   // REPORTS
-  // -----------------------------------------------
 
   report: (submissionId: number) =>
     api
@@ -456,8 +477,6 @@ api.interceptors.response.use(
   (response) => response,
   (error: AxiosError) => {
     if (error.response?.status === 401) {
-      // Do not automatically redirect here.
-      // Let the authentication layer decide how to handle expiry.
       console.warn("Authentication token may have expired.");
     }
 

@@ -6,6 +6,8 @@ import ActivityTimeline, {
 } from "../components/ActivityTimeline";
 
 import DocumentViewer from "../components/DocumentViewer";
+import DocumentComparison from "../components/DocumentComparison";
+import DocumentPlayback from "../components/DocumentPlayback";
 import EventInspection from "../components/EventInspection";
 import ForensicIndicators from "../components/ForensicIndicators";
 import WordCountChart from "../components/WordCountChart";
@@ -16,6 +18,8 @@ import type {
 } from "../forensicTypes";
 
 type InvestigationWorkspaceProps = {
+  submissionId: number;
+
   events: ForensicEventRow[];
   selectedEvent: ForensicEventRow | null;
   onSelectEvent: (event: ForensicEventRow) => void;
@@ -40,6 +44,7 @@ type InvestigationWorkspaceProps = {
 };
 
 export default function InvestigationWorkspace({
+  submissionId,
   events,
   selectedEvent,
   onSelectEvent,
@@ -93,6 +98,18 @@ export default function InvestigationWorkspace({
         </div>
       </div>
 
+      {/* BEFORE-AND-AFTER DOCUMENT COMPARISON */}
+      <DocumentComparison
+        submissionId={submissionId}
+        event={selectedEvent}
+      />
+
+      {/* DOCUMENT PLAYBACK */}
+      <DocumentPlayback
+        submissionId={submissionId}
+      />
+
+      {/* WORD COUNT PROGRESSION */}
       <WordCountChart data={chartData} />
     </div>
   );
