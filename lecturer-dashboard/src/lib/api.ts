@@ -578,18 +578,80 @@ export const Api = {
       .get<TimelineDay[]>(`/submissions/${submissionId}/timeline/`)
       .then((r) => r.data),
 
-  events: (
+
+  
+
+  events: async (
     submissionId: number,
     params?: Record<string, string>
-  ) =>
-    api
-      .get<{ results: ForensicEventRow[] } | ForensicEventRow[]>(
-        `/submissions/${submissionId}/events/`,
-        { params }
-      )
-      .then((r) =>
-        Array.isArray(r.data) ? r.data : r.data.results ?? []
-      ),
+  ): Promise<ForensicEventRow[]> => {
+    type EventsResponse = {
+      count?: number;
+      next: string | null;
+      previous: string | null;
+      results: ForensicEventRow[];
+    } | ForensicEventRow[];
+
+    const allEvents: ForensicEventRow[] = [];
+    const visited = new Set<string>();
+
+    let url = `/submissions/${submissionId}/events/`;
+    let firstPage = true;
+
+    while (url) {
+      if (visited.has(url)) {
+        throw new Error("Repeated events pagination URL detected.");
+      }
+
+      visited.add(url);
+
+      const response = await api.get<EventsResponse>(url, {
+        ...(firstPage ? { params } : {}),
+      });
+
+      firstPage = false;
+
+      if (Array.isArray(response.data)) {
+        allEvents.push(...response.data);
+        break;
+      }
+
+      allEvents.push(...(response.data.results ?? []));
+
+      if (!response.data.next) break;
+
+      const next = new URL(response.data.next, API_BASE_URL);
+
+      const base = new URL(API_BASE_URL);
+      const apiPrefix = base.pathname.replace(/\/+$/, "") + "/";
+
+      if (
+        next.origin !== base.origin ||
+        !next.pathname.startsWith(apiPrefix)
+      ) {
+        throw new Error("Invalid events pagination URL.");
+      }
+
+      // Only use the query string. Axios already supplies /api/v1.
+      url = `/submissions/${submissionId}/events/${next.search}`;
+    }
+
+    return Array.from(
+      new Map(allEvents.map((event) => [event.id, event])).values()
+    ).sort((a, b) => {
+      const timeDifference =
+        new Date(a.timestamp).getTime() -
+        new Date(b.timestamp).getTime();
+
+      return (
+        timeDifference ||
+        (a.sequence_number ?? a.id) -
+          (b.sequence_number ?? b.id)
+      );
+    });
+  },
+
+
 
   // DOCUMENT RECONSTRUCTION
 

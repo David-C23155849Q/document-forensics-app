@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { useNavigate } from "react-router-dom";
+import { ChevronDown, ChevronUp } from "lucide-react";
 
 import DashboardLayout from "../components/DashboardLayout";
 import {
@@ -17,7 +18,6 @@ import {
 } from "../lib/api";
 
 import AssignmentHeader from "./assignments/AssignmentHeader";
-import AssignmentStats from "./assignments/AssignmentStats";
 import AssignmentFilters from "./assignments/AssignmentFilters";
 import AssignmentList from "./assignments/AssignmentList";
 import AssignmentFormModal from "./assignments/AssignmentFormModal";
@@ -33,38 +33,29 @@ import {
 } from "./assignments/assignmentUtils";
 
 export default function AssignmentsPage() {
+  const [showAllAssignments, setShowAllAssignments] = useState(false);
   const navigate = useNavigate();
 
-  // Assignment data
   const [assignments, setAssignments] = useState<Assignment[]>([]);
-
-  // Loading states
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Error and success messages
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  // Search and filters
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] =
     useState<AssignmentStatus>("ALL");
 
-  // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] =
     useState<Assignment | null>(null);
 
-  // Form state
   const [form, setForm] = useState<AssignmentForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  // --------------------------------------------------
-  // LOAD ASSIGNMENTS
-  // --------------------------------------------------
-
+  // Load assignments
   const loadAssignments = useCallback(
     async (showRefresh = false) => {
       if (showRefresh) {
@@ -101,10 +92,7 @@ export default function AssignmentsPage() {
     loadAssignments();
   }, [loadAssignments]);
 
-  // --------------------------------------------------
-  // SUCCESS MESSAGE AUTO-DISMISS
-  // --------------------------------------------------
-
+  // Automatically dismiss success message
   useEffect(() => {
     if (!successMessage) return;
 
@@ -115,62 +103,44 @@ export default function AssignmentsPage() {
     return () => window.clearTimeout(timeout);
   }, [successMessage]);
 
-  // --------------------------------------------------
-  // FILTER ASSIGNMENTS
-  // --------------------------------------------------
-
+  // Filter and sort assignments
   const filteredAssignments = useMemo(() => {
     const query = search.toLowerCase().trim();
 
-    return assignments.filter((assignment) => {
-      const status = getStatus(assignment.status);
+    return assignments
+      .filter((assignment) => {
+        const status = getStatus(assignment.status);
 
-      const matchesFilter =
-        activeFilter === "ALL" || status === activeFilter;
+        const matchesFilter =
+          activeFilter === "ALL" || status === activeFilter;
 
-      const matchesSearch = [
-        assignment.title,
-        assignment.course,
-        assignment.assignment_code,
-      ].some((value) =>
-        (value || "").toLowerCase().includes(query)
+        const matchesSearch = [
+          assignment.title,
+          assignment.course,
+          assignment.assignment_code,
+        ].some((value) =>
+          (value || "").toLowerCase().includes(query)
+        );
+
+        return matchesFilter && matchesSearch;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.start_time).getTime() -
+          new Date(a.start_time).getTime()
       );
-
-      return matchesFilter && matchesSearch;
-    });
   }, [assignments, activeFilter, search]);
 
-  // --------------------------------------------------
-  // ASSIGNMENT STATISTICS
-  // --------------------------------------------------
+  // Display only the three latest matching assignments
+  const visibleAssignments = useMemo(
+  () =>
+    showAllAssignments
+      ? filteredAssignments
+      : filteredAssignments.slice(0, 3),
+  [filteredAssignments, showAllAssignments]
+);
 
-  const statistics = useMemo(
-    () => ({
-      total: assignments.length,
-
-      active: assignments.filter(
-        (assignment) =>
-          getStatus(assignment.status) === "ACTIVE"
-      ).length,
-
-      scheduled: assignments.filter(
-        (assignment) =>
-          getStatus(assignment.status) === "SCHEDULED"
-      ).length,
-
-      submissions: assignments.reduce(
-        (total, assignment) =>
-          total + Number(assignment.submission_count || 0),
-        0
-      ),
-    }),
-    [assignments]
-  );
-
-  // --------------------------------------------------
-  // OPEN CREATE MODAL
-  // --------------------------------------------------
-
+  // Open create modal
   const openCreateModal = () => {
     setEditingAssignment(null);
     setForm(emptyForm);
@@ -178,10 +148,7 @@ export default function AssignmentsPage() {
     setModalOpen(true);
   };
 
-  // --------------------------------------------------
-  // OPEN EDIT MODAL
-  // --------------------------------------------------
-
+  // Open edit modal
   const openEditModal = (assignment: Assignment) => {
     setEditingAssignment(assignment);
     setForm(assignmentToForm(assignment));
@@ -189,10 +156,7 @@ export default function AssignmentsPage() {
     setModalOpen(true);
   };
 
-  // --------------------------------------------------
-  // CLOSE MODAL
-  // --------------------------------------------------
-
+  // Close modal
   const closeModal = () => {
     if (saving) return;
 
@@ -200,10 +164,7 @@ export default function AssignmentsPage() {
     setFormError("");
   };
 
-  // --------------------------------------------------
-  // UPDATE FORM
-  // --------------------------------------------------
-
+  // Update form
   const updateForm = (
     field: keyof AssignmentForm,
     value: string
@@ -214,10 +175,7 @@ export default function AssignmentsPage() {
     }));
   };
 
-  // --------------------------------------------------
-  // FORM VALIDATION
-  // --------------------------------------------------
-
+  // Validate form
   const validateForm = () => {
     if (!form.title.trim()) {
       return "Assignment title is required.";
@@ -242,10 +200,7 @@ export default function AssignmentsPage() {
     const start = new Date(form.start_time).getTime();
     const deadline = new Date(form.deadline).getTime();
 
-    if (
-      Number.isNaN(start) ||
-      Number.isNaN(deadline)
-    ) {
+    if (Number.isNaN(start) || Number.isNaN(deadline)) {
       return "Please enter valid assignment dates.";
     }
 
@@ -270,17 +225,11 @@ export default function AssignmentsPage() {
     const minWords = Number(form.min_words);
     const maxWords = Number(form.max_words);
 
-    if (
-      !Number.isInteger(minWords) ||
-      minWords < 0
-    ) {
+    if (!Number.isInteger(minWords) || minWords < 0) {
       return "Minimum words must be zero or a positive whole number.";
     }
 
-    if (
-      !Number.isInteger(maxWords) ||
-      maxWords < 0
-    ) {
+    if (!Number.isInteger(maxWords) || maxWords < 0) {
       return "Maximum words must be zero or a positive whole number.";
     }
 
@@ -295,10 +244,7 @@ export default function AssignmentsPage() {
     return "";
   };
 
-  // --------------------------------------------------
-  // CREATE / UPDATE ASSIGNMENT
-  // --------------------------------------------------
-
+  // Create or update assignment
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>
   ) => {
@@ -334,20 +280,11 @@ export default function AssignmentsPage() {
 
     try {
       if (editingAssignment) {
-        await Api.updateAssignment(
-          editingAssignment.id,
-          payload
-        );
-
-        setSuccessMessage(
-          "Assignment updated successfully."
-        );
+        await Api.updateAssignment(editingAssignment.id, payload);
+        setSuccessMessage("Assignment updated successfully.");
       } else {
         await Api.createAssignment(payload);
-
-        setSuccessMessage(
-          "Assignment created successfully."
-        );
+        setSuccessMessage("Assignment created successfully.");
       }
 
       setModalOpen(false);
@@ -382,22 +319,15 @@ export default function AssignmentsPage() {
     }
   };
 
-  // --------------------------------------------------
-  // NAVIGATION
-  // --------------------------------------------------
-
+  // Navigate to assignment details
   const handleView = (id: Assignment["id"]) => {
     navigate(`/assignments/${id}`);
   };
 
-  // --------------------------------------------------
-  // PAGE
-  // --------------------------------------------------
-
   return (
     <DashboardLayout>
-      <div className="min-h-screen bg-[#080b12] px-4 py-6 text-white sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-7xl space-y-8">
+      <div className="min-h-screen bg-[var(--bg-primary)] px-4 py-5 text-[var(--text-primary)] sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl space-y-5">
 
           <AssignmentHeader
             refreshing={refreshing}
@@ -410,42 +340,34 @@ export default function AssignmentsPage() {
             onClose={() => setSuccessMessage("")}
           />
 
-          <AssignmentStats statistics={statistics} />
+          <section className="overflow-hidden rounded-xl border border-[var(--border-primary)] bg-[var(--bg-secondary)]">
+            <AssignmentFilters
+              search={search}
+              setSearch={setSearch}
+              activeFilter={activeFilter}
+              setActiveFilter={setActiveFilter}
+            />
 
-          {/* DocuSphere information */}
-          <section className="rounded-2xl border border-indigo-500/20 bg-gradient-to-r from-indigo-500/10 to-purple-500/5 p-5">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-300">
-                <span className="text-lg font-bold">D</span>
+            <div className="border-t border-[var(--border-primary)]">
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Assignments
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    {showAllAssignments
+                      ? "All matching assignments"
+                      : "Your three latest assignments"}
+                  </p>
+                </div>
+
+                <span className="rounded-lg bg-[var(--bg-tertiary)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
+                  {visibleAssignments.length} / {filteredAssignments.length}
+                </span>
               </div>
-
-              <div>
-                <h3 className="font-semibold text-white">
-                  DocuSphere Academic Monitoring
-                </h3>
-
-                <p className="mt-1 text-sm leading-relaxed text-gray-400">
-                  Monitor document-production evidence,
-                  editing activity and review student
-                  submissions through the DocuSphere workspace.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Assignment list */}
-          <section>
-            <div className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111722]">
-
-              <AssignmentFilters
-                search={search}
-                setSearch={setSearch}
-                activeFilter={activeFilter}
-                setActiveFilter={setActiveFilter}
-              />
 
               <AssignmentList
-                assignments={filteredAssignments}
+                assignments={visibleAssignments}
                 loading={loading}
                 error={error}
                 search={search}
@@ -456,23 +378,38 @@ export default function AssignmentsPage() {
                 onEdit={openEditModal}
               />
 
+              {!loading && !error && filteredAssignments.length > 3 && (
+                <div className="border-t border-[var(--border-primary)] p-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllAssignments((previous) => !previous)}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]"
+                  >
+                    {showAllAssignments ? (
+                      <>
+                        Show less
+                        <ChevronUp size={16} />
+                      </>
+                    ) : (
+                      <>
+                        View all {filteredAssignments.length} assignments
+                        <ChevronDown size={16} />
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           </section>
 
-          {/* Footer */}
-          <footer className="border-t border-white/[0.07] pt-5 text-xs text-gray-500">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span>DocuSphere Academic Workspace</span>
-
-              <span>
-                {filteredAssignments.length} of {assignments.length} assignments displayed
-              </span>
-            </div>
+          <footer className="flex items-center justify-between border-t border-[var(--border-primary)] pt-4 text-xs text-[var(--text-muted)]">
+            <span>DocuSphere</span>
+            <span>
+              {visibleAssignments.length} of {filteredAssignments.length} matching
+            </span>
           </footer>
-
         </div>
 
-        {/* Create / Edit Modal */}
         <AssignmentFormModal
           open={modalOpen}
           editingAssignment={editingAssignment}

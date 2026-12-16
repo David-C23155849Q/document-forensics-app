@@ -1,5 +1,4 @@
-
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -8,6 +7,7 @@ import {
   Minus,
   RefreshCw,
   AlertCircle,
+  FileText,
 } from "lucide-react";
 
 import {
@@ -22,8 +22,6 @@ type Props = {
   submissionId: number;
   event: ForensicEventRow | null;
 };
-
-type ChangeType = "insert" | "delete" | "replace" | "equal";
 
 function getWordCount(text: string): number {
   return text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -53,54 +51,151 @@ function renderDocument(
   const changedRanges = operations
     .filter((operation) => {
       if (side === "before") {
-        return (
-          operation.op === "delete" ||
-          operation.op === "replace"
-        );
+        return operation.op === "delete" || operation.op === "replace";
       }
 
-      return (
-        operation.op === "insert" ||
-        operation.op === "replace"
-      );
+      return operation.op === "insert" || operation.op === "replace";
     })
     .map((operation) => ({
       start:
-        side === "before"
-          ? operation.old_start
-          : operation.new_start,
+        side === "before" ? operation.old_start : operation.new_start,
       length:
         side === "before"
           ? operation.old_words.length
           : operation.new_words.length,
-      type: operation.op,
     }));
 
   return (
-    <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-300">
+    <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700 dark:text-slate-300">
       {words.map((word, index) => {
-        const changedRange = changedRanges.find(
+        const changed = changedRanges.some(
           (range) =>
-            index >= range.start &&
-            index < range.start + range.length
+            index >= range.start && index < range.start + range.length
         );
 
-        let className = "";
-
-        if (changedRange) {
-          className =
-            side === "before"
-              ? "rounded bg-rose-500/20 px-0.5 text-rose-300 ring-1 ring-rose-500/30"
-              : "rounded bg-emerald-500/20 px-0.5 text-emerald-300 ring-1 ring-emerald-500/30";
-        }
+        const highlightClass = changed
+          ? side === "before"
+            ? "rounded bg-rose-100 px-0.5 text-rose-800 ring-1 ring-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/30"
+            : "rounded bg-emerald-100 px-0.5 text-emerald-800 ring-1 ring-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-500/30"
+          : "";
 
         return (
           <span key={`${index}-${word}`}>
-            <span className={className}>{word}</span>
+            <span className={highlightClass}>{word}</span>
             {index < words.length - 1 ? " " : ""}
           </span>
         );
       })}
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  type,
+}: {
+  label: string;
+  value: number;
+  type: "default" | "insert" | "delete";
+}) {
+  const styles = {
+    default: {
+      container: "bg-slate-50 dark:bg-slate-800/60",
+      label: "text-slate-500 dark:text-slate-400",
+      value: "text-slate-900 dark:text-white",
+      icon: null,
+    },
+    insert: {
+      container: "bg-emerald-50 dark:bg-emerald-500/5",
+      label: "text-emerald-700 dark:text-emerald-400",
+      value: "text-emerald-700 dark:text-emerald-300",
+      icon: <Plus size={13} />,
+    },
+    delete: {
+      container: "bg-rose-50 dark:bg-rose-500/5",
+      label: "text-rose-700 dark:text-rose-400",
+      value: "text-rose-700 dark:text-rose-300",
+      icon: <Minus size={13} />,
+    },
+  }[type];
+
+  return (
+    <div className={`min-w-0 rounded-xl p-3 ${styles.container}`}>
+      <p className={`flex items-center gap-1.5 text-xs font-medium ${styles.label}`}>
+        {styles.icon}
+        {label}
+      </p>
+
+      <p className={`mt-1.5 text-xl font-semibold tabular-nums ${styles.value}`}>
+        {value.toLocaleString()}
+      </p>
+
+      <p className="text-[11px] text-slate-500 dark:text-slate-500">
+        words
+      </p>
+    </div>
+  );
+}
+
+function DocumentPanel({
+  title,
+  timestamp,
+  content,
+  operations,
+  side,
+}: {
+  title: string;
+  timestamp?: string | null;
+  content: string;
+  operations: DocumentDiffOperation[];
+  side: "before" | "after";
+}) {
+  const before = side === "before";
+
+  return (
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/50">
+      <div
+        className={`border-b px-4 py-3 ${
+          before
+            ? "border-rose-200 bg-rose-50 dark:border-rose-500/20 dark:bg-rose-500/5"
+            : "border-emerald-200 bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/5"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h3
+            className={`text-sm font-semibold ${
+              before
+                ? "text-rose-700 dark:text-rose-300"
+                : "text-emerald-700 dark:text-emerald-300"
+            }`}
+          >
+            {title}
+          </h3>
+
+          <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+            {before ? "Previous state" : "Updated state"}
+          </span>
+        </div>
+
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          {timestamp
+            ? new Date(timestamp).toLocaleString()
+            : before
+              ? "Previous recorded document state"
+              : "Next recorded document state"}
+        </p>
+      </div>
+
+      <div className="max-h-[500px] min-h-[180px] overflow-y-auto p-4">
+        {content ? (
+          renderDocument(content, operations, side)
+        ) : (
+          <p className="text-sm italic text-slate-400">
+            No document content is available for this state.
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -115,8 +210,35 @@ export default function DocumentComparison({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const loadComparison = useCallback(
+    async (isActive: () => boolean) => {
+      if (!event) return;
+
+      setLoading(true);
+      setError("");
+
+      try {
+        const result = await Api.compareEvent(submissionId, event.id);
+
+        if (isActive()) {
+          setComparison(result);
+        }
+      } catch (err: unknown) {
+        if (isActive()) {
+          setError(getApiError(err));
+          setComparison(null);
+        }
+      } finally {
+        if (isActive()) {
+          setLoading(false);
+        }
+      }
+    },
+    [submissionId, event?.id]
+  );
+
   useEffect(() => {
-    let cancelled = false;
+    let active = true;
 
     if (!event) {
       setComparison(null);
@@ -125,31 +247,14 @@ export default function DocumentComparison({
       return;
     }
 
-    setLoading(true);
-    setError("");
     setComparison(null);
 
-    Api.compareEvent(submissionId, event.id)
-      .then((result) => {
-        if (!cancelled) {
-          setComparison(result);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(getApiError(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
+    void loadComparison(() => active);
 
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [submissionId, event?.id]);
+  }, [loadComparison, event]);
 
   const summary = comparison?.summary;
 
@@ -167,261 +272,233 @@ export default function DocumentComparison({
     [comparison]
   );
 
-  const hasChanges =
-    (comparison?.diff?.length ?? 0) > 0;
+  const hasChanges = (comparison?.diff?.length ?? 0) > 0;
+
+  const handleRefresh = () => {
+    let active = true;
+
+    void loadComparison(() => active);
+
+    return () => {
+      active = false;
+    };
+  };
 
   if (!event) {
     return (
-      <section className="rounded-2xl border border-white/10 bg-slate-900/60 p-6">
-        <div className="flex items-center gap-3">
-          <ArrowLeftRight className="text-indigo-400" size={20} />
-          <h2 className="font-semibold text-white">
+      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/60">
+        <div className="flex items-center gap-2.5">
+          <ArrowLeftRight size={19} className="text-indigo-500" />
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
             Before-and-After Comparison
           </h2>
         </div>
 
-        <p className="mt-3 text-sm text-slate-400">
-          Select an event from the activity timeline to compare
-          the document immediately before and after that event.
-        </p>
+        <div className="mt-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 px-5 py-10 text-center dark:border-slate-800">
+          <FileText size={28} className="text-slate-400" />
+
+          <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-300">
+            No event selected
+          </p>
+
+          <p className="mt-1 max-w-sm text-xs leading-5 text-slate-500">
+            Select an event from the activity timeline to compare the
+            document states before and after that event.
+          </p>
+        </div>
       </section>
     );
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/60">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <ArrowLeftRight
-              size={20}
-              className="text-indigo-400"
-            />
-
-            <h2 className="font-semibold text-white">
-              Before-and-After Comparison
-            </h2>
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/60">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 dark:border-slate-800">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
+            <ArrowLeftRight size={18} />
           </div>
 
-          <p className="mt-1 text-xs text-slate-400">
-            {getEventDescription(event)} · Event #{event.id}
-          </p>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+              Before-and-After Comparison
+            </h2>
+
+            <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
+              {getEventDescription(event)} · Event #{event.id}
+            </p>
+          </div>
         </div>
 
         <button
           type="button"
-          onClick={() => {
-            setComparison(null);
-            setError("");
-            setLoading(true);
-
-            Api.compareEvent(submissionId, event.id)
-              .then(setComparison)
-              .catch((err: unknown) =>
-                setError(getApiError(err))
-              )
-              .finally(() => setLoading(false));
-          }}
+          onClick={handleRefresh}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/5 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           <RefreshCw
-            size={14}
+            size={13}
             className={loading ? "animate-spin" : ""}
           />
           Refresh
         </button>
       </div>
 
+      {/* Loading */}
       {loading && (
-        <div className="flex items-center justify-center gap-3 p-12 text-sm text-slate-400">
-          <Loader2
-            size={20}
-            className="animate-spin text-indigo-400"
-          />
-          Reconstructing document versions...
-        </div>
-      )}
+        <div className="flex flex-col items-center justify-center gap-3 px-5 py-14">
+          <Loader2 size={24} className="animate-spin text-indigo-500" />
 
-      {!loading && error && (
-        <div className="m-5 rounded-xl border border-rose-500/20 bg-rose-500/5 p-4">
-          <div className="flex items-center gap-2 text-sm font-medium text-rose-300">
-            <AlertCircle size={17} />
-            Comparison failed
-          </div>
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            Reconstructing document versions
+          </p>
 
-          <p className="mt-2 text-sm text-slate-400">
-            {error}
+          <p className="text-xs text-slate-500">
+            Comparing recorded document states...
           </p>
         </div>
       )}
 
+      {/* Error */}
+      {!loading && error && (
+        <div className="m-4 rounded-xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-500/20 dark:bg-rose-500/5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-rose-700 dark:text-rose-300">
+            <AlertCircle size={16} />
+            Comparison failed
+          </div>
+
+          <p className="mt-2 text-xs leading-5 text-rose-700/80 dark:text-rose-300/70">
+            {error}
+          </p>
+
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="mt-3 text-xs font-semibold text-rose-700 underline underline-offset-4 dark:text-rose-300"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {/* Unavailable */}
       {!loading &&
         !error &&
-        comparison &&
-        comparison.comparison_available === false && (
-          <div className="m-5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4">
-            <p className="text-sm font-medium text-amber-300">
+        comparison?.comparison_available === false && (
+          <div className="m-4 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/20 dark:bg-amber-500/5">
+            <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
               Comparison unavailable
             </p>
 
-            <p className="mt-2 text-sm text-slate-400">
-              There are not enough usable document snapshots
-              around this event to reconstruct both versions.
+            <p className="mt-1 text-xs leading-5 text-amber-800/80 dark:text-amber-300/70">
+              There are not enough usable document snapshots around this
+              event to reconstruct both versions.
             </p>
           </div>
         )}
 
+      {/* Comparison */}
       {!loading &&
         !error &&
         comparison &&
         comparison.comparison_available !== false && (
           <>
-            <div className="grid grid-cols-2 gap-3 border-b border-white/10 p-5 sm:grid-cols-4">
-              <div className="rounded-xl bg-slate-800/70 p-3">
-                <p className="text-xs text-slate-400">
-                  Before
-                </p>
-                <p className="mt-1 text-xl font-semibold text-white">
-                  {beforeWordCount.toLocaleString()}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  words
-                </p>
-              </div>
+            <div className="grid grid-cols-2 gap-3 border-b border-slate-200 p-4 dark:border-slate-800 sm:grid-cols-4">
+              <StatCard
+                label="Before"
+                value={beforeWordCount}
+                type="default"
+              />
 
-              <div className="rounded-xl bg-slate-800/70 p-3">
-                <p className="text-xs text-slate-400">
-                  After
-                </p>
-                <p className="mt-1 text-xl font-semibold text-white">
-                  {afterWordCount.toLocaleString()}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  words
-                </p>
-              </div>
+              <StatCard
+                label="After"
+                value={afterWordCount}
+                type="default"
+              />
 
-              <div className="rounded-xl bg-emerald-500/5 p-3">
-                <p className="flex items-center gap-1 text-xs text-emerald-400">
-                  <Plus size={13} />
-                  Inserted
-                </p>
-                <p className="mt-1 text-xl font-semibold text-emerald-300">
-                  {summary?.inserted_words ?? 0}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  words
-                </p>
-              </div>
+              <StatCard
+                label="Inserted"
+                value={summary?.inserted_words ?? 0}
+                type="insert"
+              />
 
-              <div className="rounded-xl bg-rose-500/5 p-3">
-                <p className="flex items-center gap-1 text-xs text-rose-400">
-                  <Minus size={13} />
-                  Deleted
-                </p>
-                <p className="mt-1 text-xl font-semibold text-rose-300">
-                  {summary?.deleted_words ?? 0}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  words
-                </p>
-              </div>
+              <StatCard
+                label="Deleted"
+                value={summary?.deleted_words ?? 0}
+                type="delete"
+              />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <CheckCircle2
-                  size={15}
-                  className="text-emerald-400"
-                />
-                {summary?.total_change_operations ?? 0} change
-                operations
+            {/* Diff summary */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <CheckCircle2 size={15} className="text-emerald-500" />
+
+                <span>
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {summary?.total_change_operations ?? 0}
+                  </strong>{" "}
+                  change operations detected
+                </span>
               </div>
 
-              <div className="flex flex-wrap gap-3 text-[11px]">
-                <span className="flex items-center gap-1 text-emerald-400">
-                  <span className="h-2 w-2 rounded-sm bg-emerald-400" />
+              <div className="flex items-center gap-3 text-[11px]">
+                <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                  <span className="h-2 w-2 rounded-sm bg-emerald-500" />
                   Inserted
                 </span>
 
-                <span className="flex items-center gap-1 text-rose-400">
-                  <span className="h-2 w-2 rounded-sm bg-rose-400" />
+                <span className="flex items-center gap-1.5 text-rose-700 dark:text-rose-400">
+                  <span className="h-2 w-2 rounded-sm bg-rose-500" />
                   Deleted
                 </span>
               </div>
             </div>
 
             {!hasChanges && (
-              <p className="px-5 pt-3 text-sm text-slate-400">
-                No word-level differences were detected between
-                these document states.
+              <p className="mx-4 mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
+                No word-level differences were detected between these
+                document states.
               </p>
             )}
 
-            <div className="grid grid-cols-1 gap-4 p-5 xl:grid-cols-2">
-              <div className="min-w-0 overflow-hidden rounded-xl border border-rose-500/20 bg-slate-950/60">
-                <div className="border-b border-rose-500/20 bg-rose-500/5 px-4 py-3">
-                  <h3 className="text-sm font-semibold text-rose-300">
-                    Before the event
-                  </h3>
+            {/* Document panels */}
+            <div className="grid grid-cols-1 gap-4 p-4 xl:grid-cols-2">
+              <DocumentPanel
+                title="Before the event"
+                timestamp={comparison.before?.timestamp}
+                content={comparison.before?.content ?? ""}
+                operations={comparison.diff ?? []}
+                side="before"
+              />
 
-                  <p className="mt-1 text-xs text-slate-500">
-                    {comparison.before?.timestamp
-                      ? new Date(
-                          comparison.before.timestamp
-                        ).toLocaleString()
-                      : "Previous recorded document state"}
-                  </p>
-                </div>
-
-                <div className="max-h-[500px] overflow-y-auto p-4">
-                  {renderDocument(
-                    comparison.before?.content ?? "",
-                    comparison.diff ?? [],
-                    "before"
-                  )}
-                </div>
-              </div>
-
-              <div className="min-w-0 overflow-hidden rounded-xl border border-emerald-500/20 bg-slate-950/60">
-                <div className="border-b border-emerald-500/20 bg-emerald-500/5 px-4 py-3">
-                  <h3 className="text-sm font-semibold text-emerald-300">
-                    After the event
-                  </h3>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    {comparison.after?.timestamp
-                      ? new Date(
-                          comparison.after.timestamp
-                        ).toLocaleString()
-                      : "Next recorded document state"}
-                  </p>
-                </div>
-
-                <div className="max-h-[500px] overflow-y-auto p-4">
-                  {renderDocument(
-                    comparison.after?.content ?? "",
-                    comparison.diff ?? [],
-                    "after"
-                  )}
-                </div>
-              </div>
+              <DocumentPanel
+                title="After the event"
+                timestamp={comparison.after?.timestamp}
+                content={comparison.after?.content ?? ""}
+                operations={comparison.diff ?? []}
+                side="after"
+              />
             </div>
 
-            <div className="border-t border-white/10 px-5 py-4">
-              <p className="text-xs text-slate-500">
-                Net word-count change:{" "}
-                <span className="font-semibold text-white">
-                  {(summary?.net_word_change ?? 0) > 0 ? "+" : ""}
-                  {summary?.net_word_change ?? 0}
+            {/* Footer */}
+            <div className="border-t border-slate-200 px-4 py-3 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+                <span>
+                  Net word change:{" "}
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {(summary?.net_word_change ?? 0) > 0 ? "+" : ""}
+                    {summary?.net_word_change ?? 0}
+                  </strong>
                 </span>
-                {" · "}
-                Replaced words:{" "}
-                <span className="font-semibold text-white">
-                  {summary?.replaced_words ?? 0}
+
+                <span>
+                  Replaced words:{" "}
+                  <strong className="text-slate-800 dark:text-slate-200">
+                    {summary?.replaced_words ?? 0}
+                  </strong>
                 </span>
-              </p>
+              </div>
             </div>
           </>
         )}

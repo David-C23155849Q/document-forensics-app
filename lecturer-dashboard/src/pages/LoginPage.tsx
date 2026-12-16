@@ -16,21 +16,13 @@ import {
 import { login } from "../lib/api";
 
 export default function LoginPage() {
-  // --------------------------------------------------
-  // STATE
-  // --------------------------------------------------
-
-  const [username, setUsername] = useState("lecturer1");
-  const [password, setPassword] = useState("password123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
-
-  // --------------------------------------------------
-  // AUTHENTICATION
-  // --------------------------------------------------
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -50,47 +42,32 @@ export default function LoginPage() {
     }
   }
 
-  // --------------------------------------------------
-  // PAGE UI
-  // --------------------------------------------------
+  const inputClass =
+    "w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-tertiary)] py-3.5 pl-12 pr-12 text-sm text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:ring-4 focus:ring-[var(--accent-soft)] disabled:opacity-60";
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#070B14] px-4 py-10 text-white">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--bg-primary)] px-4 py-10 text-[var(--text-primary)] transition-colors duration-200">
 
-      {/* ==============================================
-          BACKGROUND EFFECTS
-      ============================================== */}
-
-      {/* Ambient lighting */}
+      {/* Background effects */}
       <div className="pointer-events-none absolute -left-40 -top-40 h-96 w-96 rounded-full bg-indigo-600/10 blur-[120px]" />
 
       <div className="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-violet-600/10 blur-[120px]" />
 
-      {/* Background grid */}
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.035]"
         style={{
           backgroundImage:
-            "linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.5) 1px, transparent 1px)",
+            "linear-gradient(rgba(128,128,128,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(128,128,128,0.5) 1px, transparent 1px)",
           backgroundSize: "45px 45px",
         }}
       />
 
-      {/* ==============================================
-          MAIN CONTENT
-      ============================================== */}
-
       <div className="relative z-10 w-full max-w-md">
 
-        {/* ============================================
-            BRAND IDENTITY
-        ============================================ */}
-
+        {/* Brand identity */}
         <div className="mb-8 text-center">
 
-          {/* Logo */}
           <div className="relative mx-auto mb-5 flex h-24 w-24 items-center justify-center">
-
             <div className="absolute inset-2 rounded-full bg-indigo-500/20 blur-2xl" />
 
             <img
@@ -99,77 +76,63 @@ export default function LoginPage() {
               width={512}
               height={512}
               className="relative z-10 h-24 w-24 object-contain"
-              style={{ imageRendering: "auto" }}
               draggable={false}
             />
-
           </div>
 
-          {/* Brand name */}
           <h1 className="text-3xl font-bold tracking-tight">
-            <span className="text-white">Docu</span>
-            <span className="text-indigo-400">Sphere</span>
+            <span className="text-[var(--text-primary)]">Docu</span>
+            <span className="text-indigo-500 dark:text-indigo-400">
+              Sphere
+            </span>
           </h1>
 
-          {/* Tagline */}
-          <p className="mt-2 text-sm tracking-wide text-slate-400">
+          <p className="mt-2 text-sm tracking-wide text-[var(--text-secondary)]">
             Academic Document Intelligence
           </p>
 
         </div>
 
-        {/* ============================================
-            LOGIN CARD
-        ============================================ */}
+        {/* Login card */}
+        <div className="overflow-hidden rounded-3xl border border-[var(--border-primary)] bg-[var(--bg-secondary)] shadow-2xl shadow-black/10 backdrop-blur-xl">
 
-        <div className="overflow-hidden rounded-3xl border border-white/[0.09] bg-[#101725]/95 shadow-2xl shadow-black/40 backdrop-blur-xl">
-
-          {/* Top accent */}
           <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-400" />
 
           <div className="p-7 sm:p-9">
 
-            {/* ========================================
-                WELCOME SECTION
-            ======================================== */}
-
+            {/* Welcome */}
             <div className="mb-8">
 
-              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/10 text-indigo-400">
+              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/10 text-indigo-500 dark:text-indigo-400">
                 <ShieldCheck size={22} />
               </div>
 
-              <h2 className="text-2xl font-semibold tracking-tight text-white">
+              <h2 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
                 Welcome back
               </h2>
 
-              <p className="mt-2 text-sm leading-relaxed text-slate-400">
+              <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
                 Sign in to access your lecturer workspace and manage academic submissions.
               </p>
 
             </div>
 
-            {/* ========================================
-                LOGIN FORM
-            ======================================== */}
-
+            {/* Login form */}
             <form onSubmit={handleSubmit} className="space-y-5">
 
-              {/* Username field */}
+              {/* Username */}
               <div>
-
                 <label
                   htmlFor="username"
-                  className="mb-2 block text-sm font-medium text-slate-300"
+                  className="mb-2 block text-sm font-medium text-[var(--text-secondary)]"
                 >
                   Username
                 </label>
 
                 <div className="relative">
-
                   <UserRound
                     size={18}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
                   />
 
                   <input
@@ -181,27 +144,24 @@ export default function LoginPage() {
                     placeholder="Enter your username"
                     required
                     disabled={loading}
-                    className="w-full rounded-xl border border-white/10 bg-[#080E19] py-3.5 pl-12 pr-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 disabled:opacity-60"
+                    className={`${inputClass} pr-4`}
                   />
-
                 </div>
               </div>
 
-              {/* Password field */}
+              {/* Password */}
               <div>
-
                 <label
                   htmlFor="password"
-                  className="mb-2 block text-sm font-medium text-slate-300"
+                  className="mb-2 block text-sm font-medium text-[var(--text-secondary)]"
                 >
                   Password
                 </label>
 
                 <div className="relative">
-
                   <LockKeyhole
                     size={18}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+                    className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
                   />
 
                   <input
@@ -213,17 +173,16 @@ export default function LoginPage() {
                     placeholder="Enter your password"
                     required
                     disabled={loading}
-                    className="w-full rounded-xl border border-white/10 bg-[#080E19] py-3.5 pl-12 pr-12 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 disabled:opacity-60"
+                    className={inputClass}
                   />
 
-                  {/* Show / hide password */}
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={
                       showPassword ? "Hide password" : "Show password"
                     }
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 transition hover:text-white"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] transition hover:text-[var(--text-primary)]"
                   >
                     {showPassword ? (
                       <EyeOff size={18} />
@@ -231,29 +190,21 @@ export default function LoginPage() {
                       <Eye size={18} />
                     )}
                   </button>
-
                 </div>
               </div>
 
-              {/* ======================================
-                  ERROR MESSAGE
-              ====================================== */}
-
+              {/* Error */}
               {error && (
                 <div
                   role="alert"
-                  className="flex items-start gap-3 rounded-xl border border-rose-500/20 bg-rose-500/10 p-3.5 text-sm text-rose-300"
+                  className="flex items-start gap-3 rounded-xl border border-rose-500/20 bg-rose-500/10 p-3.5 text-sm text-rose-600 dark:text-rose-300"
                 >
                   <AlertCircle size={18} className="mt-0.5 shrink-0" />
-
                   <p>{error}</p>
                 </div>
               )}
 
-              {/* ======================================
-                  SUBMIT BUTTON
-              ====================================== */}
-
+              {/* Submit */}
               <button
                 type="submit"
                 disabled={loading || !username.trim() || !password}
@@ -267,7 +218,6 @@ export default function LoginPage() {
                 ) : (
                   <>
                     Sign in to DocuSphere
-
                     <ArrowRight
                       size={17}
                       className="transition-transform group-hover:translate-x-1"
@@ -278,49 +228,46 @@ export default function LoginPage() {
 
             </form>
 
-            {/* ========================================
-                TRACE AI BRANDING
-            ======================================== */}
-
+            {/* TRACE AI */}
             <div className="mt-7 rounded-xl border border-indigo-500/15 bg-indigo-500/[0.06] p-4">
-
               <div className="flex items-center gap-3">
 
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-300">
-                  <Sparkles size={17} />
+                
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1.5">
+                  <img
+                    src="/trace-logo.png"
+                    alt="TRACE AI logo"
+                    className="h-full w-full object-contain"
+                    draggable={false}
+                  />
                 </div>
 
-                <div>
 
-                  <p className="text-xs font-semibold text-indigo-300">
+                <div>
+                  <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-300">
                     TRACE AI
                   </p>
 
-                  <p className="mt-0.5 text-[11px] text-slate-500">
+                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                     Document intelligence workspace
                   </p>
-
                 </div>
 
               </div>
-
             </div>
 
           </div>
         </div>
 
-        {/* ============================================
-            FOOTER
-        ============================================ */}
-
+        {/* Footer */}
         <footer className="mt-7 text-center">
 
-          <div className="flex items-center justify-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
             <ShieldCheck size={14} />
             Secure lecturer authentication
           </div>
 
-          <p className="mt-3 text-xs text-slate-600">
+          <p className="mt-3 text-xs text-[var(--text-muted)]">
             © {new Date().getFullYear()} DocuSphere. All rights reserved.
           </p>
 

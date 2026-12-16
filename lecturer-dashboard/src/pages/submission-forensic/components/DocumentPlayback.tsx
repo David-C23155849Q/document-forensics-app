@@ -22,6 +22,36 @@ type DocumentPlaybackProps = {
   submissionId: number;
 };
 
+function formatTimestamp(timestamp: string) {
+  const date = new Date(timestamp);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Unknown time";
+  }
+
+  return date.toLocaleString();
+}
+
+function PlaybackStat({
+  label,
+  value,
+}: {
+  label: string;
+  value: number | string;
+}) {
+  return (
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50">
+      <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        {label}
+      </p>
+
+      <p className="mt-1.5 truncate text-xl font-semibold tabular-nums text-slate-900 dark:text-white">
+        {typeof value === "number" ? value.toLocaleString() : value}
+      </p>
+    </div>
+  );
+}
+
 export default function DocumentPlayback({
   submissionId,
 }: DocumentPlaybackProps) {
@@ -32,7 +62,6 @@ export default function DocumentPlayback({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
 
-  // Load replay frames from the backend.
   useEffect(() => {
     let cancelled = false;
 
@@ -40,6 +69,8 @@ export default function DocumentPlayback({
       setLoading(true);
       setError("");
       setPlaying(false);
+      setFrames([]);
+      setCurrentIndex(0);
 
       try {
         const response = await Api.replay(submissionId, 2);
@@ -53,8 +84,7 @@ export default function DocumentPlayback({
         );
 
         setFrames(sortedFrames);
-        setCurrentIndex(0);
-      } catch (err) {
+      } catch (err: unknown) {
         if (!cancelled) {
           setError(getApiError(err));
           setFrames([]);
@@ -66,14 +96,13 @@ export default function DocumentPlayback({
       }
     }
 
-    loadPlayback();
+    void loadPlayback();
 
     return () => {
       cancelled = true;
     };
   }, [submissionId]);
 
-  // Automatically advance frames during playback.
   useEffect(() => {
     if (!playing || frames.length === 0) return;
 
@@ -125,149 +154,135 @@ export default function DocumentPlayback({
     );
   }
 
-  function formatTimestamp(timestamp: string) {
-    const date = new Date(timestamp);
-
-    if (Number.isNaN(date.getTime())) {
-      return "Unknown time";
-    }
-
-    return date.toLocaleString();
-  }
-
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-900/70 shadow-xl">
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900/60">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/70 p-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <Clock size={19} className="text-indigo-400" />
-
-            <h2 className="text-lg font-semibold text-white">
-              Document Playback
-            </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 dark:border-slate-800">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
+            <Clock size={18} />
           </div>
 
-          <p className="mt-1 text-sm text-slate-400">
-            Replay the reconstructed document history.
-          </p>
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Document Playback
+            </h2>
+
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Reconstruct the document's recorded editing history.
+            </p>
+          </div>
         </div>
 
         {!loading && !error && (
-          <span className="rounded-full border border-indigo-400/20 bg-indigo-400/10 px-3 py-1 text-xs font-medium text-indigo-300">
+          <span className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
             {frames.length} recorded states
           </span>
         )}
       </div>
 
-      <div className="p-5">
+      <div className="p-4">
         {/* Loading */}
         {loading && (
-          <div className="flex min-h-48 items-center justify-center gap-3 text-slate-400">
+          <div className="flex min-h-64 flex-col items-center justify-center gap-3">
             <Loader2
-              size={22}
-              className="animate-spin text-indigo-400"
+              size={25}
+              className="animate-spin text-indigo-500"
             />
-            Loading document playback...
+
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              Loading document playback
+            </p>
+
+            <p className="text-xs text-slate-500">
+              Retrieving recorded document states...
+            </p>
           </div>
         )}
 
         {/* Error */}
         {!loading && error && (
-          <div className="rounded-xl border border-rose-400/20 bg-rose-400/5 p-5">
-            <div className="flex items-center gap-2 text-rose-400">
-              <AlertCircle size={19} />
-              <span className="font-medium">
-                Playback unavailable
-              </span>
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 dark:border-rose-500/20 dark:bg-rose-500/5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-rose-700 dark:text-rose-300">
+              <AlertCircle size={17} />
+              Playback unavailable
             </div>
 
-            <p className="mt-2 text-sm text-slate-400">
+            <p className="mt-2 text-sm text-rose-700/80 dark:text-rose-300/70">
               {error}
             </p>
           </div>
         )}
 
-        {/* Empty recording */}
+        {/* Empty state */}
         {!loading && !error && frames.length === 0 && (
-          <div className="py-12 text-center">
-            <FileText
-              size={34}
-              className="mx-auto text-slate-600"
-            />
+          <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 px-5 text-center dark:border-slate-800">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800">
+              <FileText
+                size={23}
+                className="text-slate-400"
+              />
+            </div>
 
-            <p className="mt-3 font-medium text-white">
+            <p className="mt-4 text-sm font-semibold text-slate-800 dark:text-slate-200">
               No playback data available
             </p>
 
-            <p className="mt-1 text-sm text-slate-400">
-              This submission has no reconstructable document
-              states for playback.
+            <p className="mt-1 max-w-sm text-xs leading-5 text-slate-500">
+              This submission has no reconstructable document states
+              available for playback.
             </p>
           </div>
         )}
 
         {/* Playback interface */}
         {!loading && !error && currentFrame && (
-          <div className="space-y-5">
-            {/* Current state information */}
+          <div className="space-y-4">
+            {/* Statistics */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
-                <p className="text-xs text-slate-400">
-                  Current word count
-                </p>
+              <PlaybackStat
+                label="Word count"
+                value={currentFrame.word_count}
+              />
 
-                <p className="mt-1 text-xl font-bold text-white">
-                  {currentFrame.word_count}
-                </p>
-              </div>
+              <PlaybackStat
+                label="Characters"
+                value={currentFrame.character_count}
+              />
 
-              <div className="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
-                <p className="text-xs text-slate-400">
-                  Characters
-                </p>
-
-                <p className="mt-1 text-xl font-bold text-white">
-                  {currentFrame.character_count}
-                </p>
-              </div>
-
-              <div className="col-span-2 rounded-xl border border-slate-700 bg-slate-800/60 p-3 sm:col-span-1">
-                <p className="text-xs text-slate-400">
-                  Document state
-                </p>
-
-                <p className="mt-1 text-xl font-bold text-white">
-                  {currentIndex + 1} / {frames.length}
-                </p>
+              <div className="col-span-2 sm:col-span-1">
+                <PlaybackStat
+                  label="Document state"
+                  value={`${currentIndex + 1} / ${frames.length}`}
+                />
               </div>
             </div>
 
-            {/* Document display */}
-            <div className="overflow-hidden rounded-xl border border-slate-700 bg-slate-950">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 px-4 py-3">
+            {/* Document viewer */}
+            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/40">
                 <div className="flex items-center gap-2">
                   <FileText
                     size={16}
-                    className="text-indigo-400"
+                    className="text-indigo-500"
                   />
 
-                  <span className="text-sm font-medium text-slate-200">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                     Reconstructed document
                   </span>
                 </div>
 
-                <span className="text-xs text-slate-500">
+                <span className="text-[11px] text-slate-500">
                   {currentFrame.snapshot_id
                     ? `Snapshot #${currentFrame.snapshot_id}`
                     : "Reconstructed state"}
                 </span>
               </div>
 
-              <div className="max-h-[500px] min-h-[220px] overflow-y-auto p-5">
-                <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-200">
+              <div className="max-h-[500px] min-h-[260px] overflow-y-auto bg-white p-5 dark:bg-slate-950/50 sm:p-7">
+                <div className="mx-auto max-w-3xl whitespace-pre-wrap break-words text-sm leading-7 text-slate-700 dark:text-slate-300">
                   {currentFrame.content || (
-                    <span className="italic text-slate-500">
+                    <span className="italic text-slate-400">
                       This document state contains no recorded text.
                     </span>
                   )}
@@ -276,20 +291,31 @@ export default function DocumentPlayback({
             </div>
 
             {/* Timestamp */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-              <span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="flex items-center gap-1.5">
+                <Clock size={13} />
                 {formatTimestamp(currentFrame.timestamp)}
               </span>
 
               <span>
                 {currentFrame.snapshot_sequence != null
                   ? `Sequence ${currentFrame.snapshot_sequence}`
-                  : "Snapshot sequence unavailable"}
+                  : "Sequence unavailable"}
               </span>
             </div>
 
-            {/* Timeline slider */}
-            <div className="space-y-2">
+            {/* Timeline */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/30">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Playback timeline
+                </span>
+
+                <span className="text-xs font-medium tabular-nums text-indigo-600 dark:text-indigo-400">
+                  {Math.round(progress)}%
+                </span>
+              </div>
+
               <input
                 type="range"
                 min={0}
@@ -300,27 +326,31 @@ export default function DocumentPlayback({
                   setCurrentIndex(Number(event.target.value));
                 }}
                 disabled={frames.length < 2}
-                className="w-full cursor-pointer accent-indigo-500 disabled:cursor-not-allowed"
+                aria-label="Document playback position"
+                className="h-2 w-full cursor-pointer appearance-none rounded-full accent-indigo-600 disabled:cursor-not-allowed"
               />
 
-              <div className="flex justify-between text-xs text-slate-500">
+              <div className="mt-2 flex justify-between text-[11px] text-slate-500">
                 <span>Beginning</span>
-                <span>{Math.round(progress)}% completed</span>
+                <span>
+                  State {currentIndex + 1} of {frames.length}
+                </span>
                 <span>End</span>
               </div>
             </div>
 
-            {/* Playback controls */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-700 bg-slate-800/50 p-4">
-              <div className="flex items-center gap-2">
+            {/* Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-800/30">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={restartPlayback}
                   disabled={frames.length === 0}
                   title="Restart"
-                  className="rounded-lg p-2 text-slate-300 transition hover:bg-slate-700 disabled:opacity-40"
+                  aria-label="Restart playback"
+                  className="rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
                 >
-                  <RotateCcw size={18} />
+                  <RotateCcw size={17} />
                 </button>
 
                 <button
@@ -328,9 +358,10 @@ export default function DocumentPlayback({
                   onClick={previousFrame}
                   disabled={currentIndex === 0}
                   title="Previous frame"
-                  className="rounded-lg p-2 text-slate-300 transition hover:bg-slate-700 disabled:opacity-40"
+                  aria-label="Previous frame"
+                  className="rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
                 >
-                  <SkipBack size={19} />
+                  <SkipBack size={18} />
                 </button>
 
                 <button
@@ -338,12 +369,12 @@ export default function DocumentPlayback({
                   onClick={togglePlayback}
                   disabled={frames.length < 2}
                   title={playing ? "Pause" : "Play"}
-                  className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-40"
+                  className="inline-flex min-w-28 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {playing ? (
-                    <Pause size={18} />
+                    <Pause size={16} />
                   ) : (
-                    <Play size={18} />
+                    <Play size={16} />
                   )}
 
                   {playing ? "Pause" : "Play"}
@@ -354,16 +385,17 @@ export default function DocumentPlayback({
                   onClick={nextFrame}
                   disabled={currentIndex >= frames.length - 1}
                   title="Next frame"
-                  className="rounded-lg p-2 text-slate-300 transition hover:bg-slate-700 disabled:opacity-40"
+                  aria-label="Next frame"
+                  className="rounded-lg p-2.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
                 >
-                  <SkipForward size={19} />
+                  <SkipForward size={18} />
                 </button>
               </div>
 
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="playback-speed"
-                  className="text-xs text-slate-400"
+                  className="text-xs font-medium text-slate-500 dark:text-slate-400"
                 >
                   Speed
                 </label>
@@ -374,7 +406,7 @@ export default function DocumentPlayback({
                   onChange={(event) =>
                     setSpeed(Number(event.target.value))
                   }
-                  className="rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-white outline-none focus:border-indigo-400"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none transition focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
                   <option value={0.5}>0.5x</option>
                   <option value={1}>1x</option>

@@ -48,11 +48,12 @@ export const filters: AssignmentStatus[] = [
   "ARCHIVED",
 ];
 
+/* Theme-aware form styles */
 export const inputClass =
-  "w-full rounded-xl border border-white/10 bg-[#0b1019] px-4 py-3 text-sm text-white outline-none transition focus:border-indigo-500";
+  "w-full rounded-xl border border-[var(--border-primary)] bg-[var(--bg-tertiary)] px-4 py-3 text-sm text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-soft)]";
 
 export const labelClass =
-  "mb-2 block text-sm font-medium text-gray-300";
+  "mb-2 block text-sm font-medium text-[var(--text-secondary)]";
 
 export function toLocalInput(value?: string | null) {
   if (!value) return "";
@@ -91,19 +92,19 @@ export function formatDate(value?: string | null) {
 export function getStatusStyle(status: string) {
   switch (status) {
     case "ACTIVE":
-      return "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+      return "border border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
 
     case "SCHEDULED":
-      return "bg-blue-500/10 text-blue-400 border-blue-500/20";
+      return "border border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400";
 
     case "CLOSED":
-      return "bg-orange-500/10 text-orange-400 border-orange-500/20";
+      return "border border-orange-500/20 bg-orange-500/10 text-orange-600 dark:text-orange-400";
 
     case "ARCHIVED":
-      return "bg-gray-500/10 text-gray-400 border-gray-500/20";
+      return "border border-[var(--border-primary)] bg-[var(--bg-tertiary)] text-[var(--text-secondary)]";
 
     default:
-      return "bg-amber-500/10 text-amber-400 border-amber-500/20";
+      return "border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400";
   }
 }
 

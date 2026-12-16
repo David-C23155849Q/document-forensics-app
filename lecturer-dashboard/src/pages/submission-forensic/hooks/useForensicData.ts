@@ -92,6 +92,19 @@ export function useForensicData(
 
           setEvents(loadedEvents);
 
+          // Log large insertions for debugging purposes
+
+        console.log(
+          "DOCUSPHERE LARGE INSERTIONS:",
+          JSON.stringify(
+            loadedEvents.filter(
+              (event) => event.event_type === "large_insertion"
+            ),
+            null,
+            2
+          )
+        );
+
           const latestLargeInsertion = [...loadedEvents]
             .reverse()
             .find(

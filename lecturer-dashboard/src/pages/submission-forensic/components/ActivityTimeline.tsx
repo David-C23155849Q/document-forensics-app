@@ -3,11 +3,12 @@ import { useMemo, useState } from "react";
 import {
   Search,
   X,
-  Filter,
   Activity,
   Zap,
   ArrowDownWideNarrow,
   Clock,
+  SlidersHorizontal,
+  RotateCcw,
 } from "lucide-react";
 
 import type { ForensicEventRow } from "../../../lib/api";
@@ -30,14 +31,10 @@ type ActivityTimelineProps = {
   onSearchChange: (query: string) => void;
 };
 
-// Adjust this threshold if you want to identify smaller or larger insertions.
 const LARGE_INSERTION_THRESHOLD = 30;
 
-const filters: {
-  label: string;
-  value: EventFilter;
-}[] = [
-  { label: "All", value: "all" },
+const filters: { label: string; value: EventFilter }[] = [
+  { label: "All events", value: "all" },
   { label: "Insertions", value: "insertion" },
   { label: "Large insertions", value: "large" },
   { label: "Deletions", value: "deletion" },
@@ -62,25 +59,18 @@ function getAffectedWords(event: ForensicEventRow): number {
 function isInsertionEvent(event: ForensicEventRow): boolean {
   const type = event.event_type?.toLowerCase() ?? "";
 
-  return (
-    type.includes("insert") ||
-    Boolean(event.inserted_text?.trim())
-  );
+  return type.includes("insert") || Boolean(event.inserted_text?.trim());
 }
 
 function isDeletionEvent(event: ForensicEventRow): boolean {
   const type = event.event_type?.toLowerCase() ?? "";
 
-  return (
-    type.includes("delet") ||
-    Boolean(event.deleted_text?.trim())
-  );
+  return type.includes("delet") || Boolean(event.deleted_text?.trim());
 }
 
 function isLargeInsertion(event: ForensicEventRow): boolean {
   const type = event.event_type?.toLowerCase() ?? "";
 
-  // Respect an explicitly recorded large-insertion event.
   if (type.includes("large") && type.includes("insert")) {
     return true;
   }
@@ -96,18 +86,9 @@ function matchesFilter(
   filter: EventFilter
 ): boolean {
   if (filter === "all") return true;
-
-  if (filter === "insertion") {
-    return isInsertionEvent(event);
-  }
-
-  if (filter === "large") {
-    return isLargeInsertion(event);
-  }
-
-  if (filter === "deletion") {
-    return isDeletionEvent(event);
-  }
+  if (filter === "insertion") return isInsertionEvent(event);
+  if (filter === "large") return isLargeInsertion(event);
+  if (filter === "deletion") return isDeletionEvent(event);
 
   return !isInsertionEvent(event) && !isDeletionEvent(event);
 }
@@ -165,140 +146,97 @@ export default function ActivityTimeline({
     return result;
   }, [events, eventFilter, searchQuery, largestFirst]);
 
+  const resetFilters = () => {
+    onSearchChange("");
+    onFilterChange("all");
+    setLargestFirst(false);
+  };
+
+  const handleFilterChange = (filter: EventFilter) => {
+    onFilterChange(filter);
+    setLargestFirst(filter === "large");
+  };
+
   return (
-    <section className="flex h-[700px] min-h-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70">
+    <section className="flex h-[700px] min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
 
-      {/* Header */}
-      <div className="shrink-0 border-b border-white/10 bg-slate-900/95 p-5">
+      {/* Compact header */}
+      <div className="shrink-0 border-b border-slate-200 p-4 dark:border-slate-800">
 
+        {/* Title */}
         <div className="flex items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Activity size={17} className="text-indigo-400" />
-
-              <h2 className="font-semibold text-white">
-                Activity timeline
-              </h2>
-            </div>
-
-            <p className="mt-1 text-xs text-slate-500">
-              Showing {filteredEvents.length} of {events.length} recorded events
-            </p>
-          </div>
-
-          <span className="shrink-0 rounded-lg bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-300">
-            {largestFirst ? "Largest first" : "Chronological"}
-          </span>
-        </div>
-
-        {/* Large insertion summary */}
-        <button
-          type="button"
-          onClick={() => {
-            onFilterChange(
-              eventFilter === "large" ? "all" : "large"
-            );
-            setLargestFirst(true);
-          }}
-          className={`mt-4 flex w-full items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
-            eventFilter === "large"
-              ? "border-amber-400/40 bg-amber-400/15"
-              : "border-amber-400/15 bg-amber-400/5 hover:bg-amber-400/10"
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <div className="rounded-lg bg-amber-400/10 p-2">
-              <Zap size={17} className="text-amber-400" />
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-lg bg-indigo-50 p-2 dark:bg-indigo-500/10">
+              <Activity size={17} className="text-indigo-600 dark:text-indigo-400" />
             </div>
 
             <div>
-              <p className="text-sm font-semibold text-amber-300">
-                Large insertions
-              </p>
-
-              <p className="mt-0.5 text-xs text-slate-400">
-                {LARGE_INSERTION_THRESHOLD}+ words or explicitly flagged events
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Activity timeline
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {filteredEvents.length} of {events.length} events
               </p>
             </div>
           </div>
 
-          <span className="rounded-lg bg-amber-400/15 px-3 py-1.5 text-sm font-bold tabular-nums text-amber-300">
-            {largeInsertionCount}
-          </span>
-        </button>
-
-        {/* Search */}
-        <div className="relative mt-4">
-          <Search
-            size={16}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-          />
-
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(event) =>
-              onSearchChange(event.target.value)
-            }
-            placeholder="Search activity, inserted text, event type..."
-            className="w-full rounded-xl border border-white/10 bg-slate-950/60 py-2.5 pl-9 pr-10 text-sm text-white outline-none placeholder:text-slate-600 transition focus:border-indigo-400/50 focus:ring-2 focus:ring-indigo-500/10"
-          />
-
-          {searchQuery && (
+          {largeInsertionCount > 0 && (
             <button
               type="button"
-              onClick={() => onSearchChange("")}
-              aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 transition hover:text-white"
+              onClick={() => handleFilterChange(
+                eventFilter === "large" ? "all" : "large"
+              )}
+              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                eventFilter === "large"
+                  ? "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300"
+                  : "bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-800 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-amber-400/10 dark:hover:text-amber-300"
+              }`}
+              title="Show large insertions"
             >
-              <X size={15} />
+              <Zap size={13} />
+              {largeInsertionCount}
             </button>
           )}
         </div>
 
-        {/* Filters */}
+        {/* Search and sort */}
         <div className="mt-4 flex items-center gap-2">
-          <Filter size={14} className="shrink-0 text-slate-500" />
+          <div className="relative min-w-0 flex-1">
+            <Search
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+            />
 
-          <div className="flex flex-wrap gap-2">
-            {filters.map((filter) => {
-              const active = eventFilter === filter.value;
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder="Search events..."
+              aria-label="Search events"
+              className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
+            />
 
-              return (
-                <button
-                  key={filter.value}
-                  type="button"
-                  onClick={() => {
-                    onFilterChange(filter.value);
-                    if (filter.value === "large") {
-                      setLargestFirst(true);
-                    }
-                  }}
-                  aria-pressed={active}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    active
-                      ? filter.value === "large"
-                        ? "border border-amber-400/30 bg-amber-500/20 text-amber-300"
-                        : "border border-indigo-400/30 bg-indigo-500/20 text-indigo-300"
-                      : "border border-transparent bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  {filter.label}
-                </button>
-              );
-            })}
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
-        </div>
 
-        {/* Sorting and filter controls */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setLargestFirst((previous) => !previous)}
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition ${
+            aria-pressed={largestFirst}
+            title={largestFirst ? "Sort chronologically" : "Sort largest insertions first"}
+            className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-medium transition ${
               largestFirst
-                ? "bg-amber-400/10 text-amber-300"
-                : "bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"
+                ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800"
             }`}
           >
             {largestFirst ? (
@@ -306,66 +244,81 @@ export default function ActivityTimeline({
             ) : (
               <Clock size={14} />
             )}
-
-            {largestFirst ? "Largest insertions first" : "Chronological order"}
+            <span className="hidden sm:inline">
+              {largestFirst ? "Largest first" : "Chronological"}
+            </span>
           </button>
+        </div>
+
+        {/* Filters */}
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <SlidersHorizontal size={14} className="shrink-0 text-slate-400 dark:text-slate-500" />
+
+            <select
+              value={eventFilter}
+              onChange={(event) => handleFilterChange(event.target.value as EventFilter)}
+              aria-label="Filter events"
+              className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+            >
+              {filters.map((filter) => (
+                <option key={filter.value} value={filter.value}>
+                  {filter.label}
+                </option>
+              ))}
+            </select>
+
+            {eventFilter === "large" && (
+              <span className="hidden text-[11px] text-amber-700 dark:text-amber-300 sm:inline">
+                {LARGE_INSERTION_THRESHOLD}+ words · Review threshold
+              </span>
+            )}
+          </div>
 
           {(searchQuery || eventFilter !== "all" || largestFirst) && (
             <button
               type="button"
-              onClick={() => {
-                onSearchChange("");
-                onFilterChange("all");
-                setLargestFirst(false);
-              }}
-              className="text-xs font-medium text-indigo-400 transition hover:text-indigo-300"
+              onClick={resetFilters}
+              className="flex shrink-0 items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300"
             >
-              Clear filters
+              <RotateCcw size={12} />
+              Reset
             </button>
           )}
         </div>
       </div>
 
-      {/* Events */}
+      {/* Timeline */}
       <div
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4"
         style={{
           scrollbarWidth: "thin",
-          scrollbarColor: "#475569 transparent",
+          scrollbarColor: "#94a3b8 transparent",
         }}
       >
         {events.length === 0 ? (
           <div className="flex h-full min-h-[200px] flex-col items-center justify-center text-center">
-            <Activity size={30} className="mb-3 text-slate-600" />
-
-            <p className="text-sm font-medium text-slate-300">
+            <Activity size={28} className="mb-3 text-slate-300 dark:text-slate-600" />
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
               No recorded activity
             </p>
-
             <p className="mt-1 max-w-[220px] text-xs text-slate-500">
               No document activity has been recorded for this submission.
             </p>
           </div>
         ) : filteredEvents.length === 0 ? (
           <div className="flex h-full min-h-[200px] flex-col items-center justify-center text-center">
-            <Search size={28} className="mb-3 text-slate-600" />
-
-            <p className="text-sm font-medium text-slate-300">
+            <Search size={27} className="mb-3 text-slate-300 dark:text-slate-600" />
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
               No matching events
             </p>
-
             <p className="mt-1 max-w-[240px] text-xs text-slate-500">
-              Try another search term or change your event filters.
+              Try another search or change your filter.
             </p>
-
             <button
               type="button"
-              onClick={() => {
-                onSearchChange("");
-                onFilterChange("all");
-                setLargestFirst(false);
-              }}
-              className="mt-4 rounded-lg bg-indigo-500/10 px-3 py-2 text-xs font-medium text-indigo-300 transition hover:bg-indigo-500/20"
+              onClick={resetFilters}
+              className="mt-3 text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
             >
               Reset filters
             </button>
@@ -381,18 +334,18 @@ export default function ActivityTimeline({
                   key={event.id}
                   className={`rounded-xl transition ${
                     large
-                      ? "border border-amber-400/25 bg-amber-400/[0.04] p-1"
+                      ? "border border-amber-200 bg-amber-50/50 p-1 dark:border-amber-400/20 dark:bg-amber-400/[0.04]"
                       : ""
                   }`}
                 >
                   {large && (
                     <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-                      <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                      <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
                         <Zap size={12} />
                         Large insertion
                       </span>
 
-                      <span className="text-xs font-semibold tabular-nums text-amber-300">
+                      <span className="text-xs font-semibold tabular-nums text-amber-800 dark:text-amber-300">
                         {affectedWords.toLocaleString()} words
                       </span>
                     </div>
@@ -410,19 +363,11 @@ export default function ActivityTimeline({
         )}
       </div>
 
-      {/* Footer */}
-      <div className="shrink-0 border-t border-white/10 bg-slate-900/95 px-4 py-3">
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <span>
-            {filteredEvents.length} events displayed
-          </span>
-
-          <span>
-            {filteredEvents.length > 0
-              ? "Scroll to explore activity"
-              : "No events to display"}
-          </span>
-        </div>
+      {/* Minimal footer */}
+      <div className="shrink-0 border-t border-slate-200 px-4 py-2 dark:border-slate-800">
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          {filteredEvents.length} events displayed
+        </p>
       </div>
     </section>
   );

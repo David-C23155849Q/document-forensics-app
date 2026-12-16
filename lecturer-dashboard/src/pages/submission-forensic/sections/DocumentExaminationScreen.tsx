@@ -5,8 +5,11 @@ import DocumentViewer from "../components/DocumentViewer";
 import type { InvestigationData } from "../investigationTypes";
 
 export default function DocumentExaminationScreen() {
-  const { reconstruction, highlightedText } =
-    useOutletContext<InvestigationData>();
+  const {
+    reconstruction,
+    highlightedText,
+    forensic,
+  } = useOutletContext<InvestigationData>();
 
   return (
     <div className="space-y-6">
@@ -16,8 +19,8 @@ export default function DocumentExaminationScreen() {
         </h2>
 
         <p className="mt-1 text-sm text-slate-400">
-          Examine reconstructed document content and inspect highlighted
-          insertions or deletions associated with the selected event.
+          Examine reconstructed document content and inspect
+          recorded insertions and other document activity.
         </p>
       </div>
 
@@ -26,6 +29,7 @@ export default function DocumentExaminationScreen() {
         highlightedText={highlightedText}
         loading={reconstruction.documentLoading}
         error={reconstruction.documentError}
+        events={forensic.events}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 
 interface SubmissionFiltersProps {
   search: string;
@@ -9,10 +9,10 @@ interface SubmissionFiltersProps {
 }
 
 const filters = [
-  "ALL",
-  "SUBMITTED",
-  "IN_PROGRESS",
-  "PENDING",
+  { value: "ALL", label: "All" },
+  { value: "SUBMITTED", label: "Submitted" },
+  { value: "IN_PROGRESS", label: "In progress" },
+  { value: "PENDING", label: "Pending" },
 ];
 
 export default function SubmissionFilters({
@@ -22,22 +22,12 @@ export default function SubmissionFilters({
   setActiveFilter,
 }: SubmissionFiltersProps) {
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-white">
-            Student Submissions
-          </h2>
-
-          <p className="mt-1 text-xs text-slate-500">
-            Select a student to inspect their document history.
-          </p>
-        </div>
-
-        <div className="relative w-full lg:max-w-sm">
+    <div className="space-y-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-xs">
           <Search
-            size={17}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            size={16}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500"
           />
 
           <input
@@ -45,28 +35,43 @@ export default function SubmissionFilters({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search students..."
-            className="w-full rounded-xl border border-slate-800 bg-slate-900 py-3 pl-10 pr-4 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-500"
+            aria-label="Search students"
+            className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-slate-600 dark:focus:border-indigo-400"
           />
-        </div>
-      </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-2">
-        {filters.map((filter) => (
-          <button
-            key={filter}
-            type="button"
-            onClick={() => setActiveFilter(filter)}
-            className={`shrink-0 rounded-lg px-4 py-2 text-xs font-medium transition ${
-              activeFilter === filter
-                ? "bg-indigo-600 text-white"
-                : "border border-slate-800 bg-slate-900 text-slate-400 hover:text-white"
-            }`}
-          >
-            {filter === "ALL"
-              ? "All submissions"
-              : filter.replace("_", " ")}
-          </button>
-        ))}
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700 dark:hover:text-slate-200"
+            >
+              <X size={15} />
+            </button>
+          )}
+        </div>
+
+        <div className="flex max-w-full gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+          {filters.map((filter) => {
+            const isActive = activeFilter === filter.value;
+
+            return (
+              <button
+                key={filter.value}
+                type="button"
+                onClick={() => setActiveFilter(filter.value)}
+                aria-pressed={isActive}
+                className={`shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition ${
+                  isActive
+                    ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/15"
+                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                }`}
+              >
+                {filter.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

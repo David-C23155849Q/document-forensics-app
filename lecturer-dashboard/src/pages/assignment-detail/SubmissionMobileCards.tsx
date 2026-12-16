@@ -2,6 +2,8 @@
 import {
   ArrowUpRight,
   Eye,
+  CalendarDays,
+  FileText,
 } from "lucide-react";
 
 import type { Submission } from "../../lib/api";
@@ -18,82 +20,98 @@ export default function SubmissionMobileCards({
 }: SubmissionMobileCardsProps) {
   return (
     <div className="grid grid-cols-1 gap-3 md:hidden">
-      {submissions.map((submission) => (
-        <div
-          key={submission.id}
-          className="rounded-xl border border-slate-800 bg-slate-900 p-4"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 font-semibold text-indigo-300">
-                {(submission.student_name || "S")
-                  .charAt(0)
-                  .toUpperCase()}
+      {submissions.map((submission) => {
+        const studentName =
+          submission.student_name ||
+          `Student #${submission.student}`;
+
+        const initials = studentName
+          .split(" ")
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part.charAt(0).toUpperCase())
+          .join("");
+
+        return (
+          <article
+            key={submission.id}
+            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-colors dark:border-slate-800 dark:bg-slate-900/60"
+          >
+            {/* Student details */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+                  {initials || "S"}
+                </div>
+
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    {studentName}
+                  </h3>
+
+                  <p className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">
+                    Submission #{submission.id}
+                  </p>
+                </div>
+              </div>
+
+              <span
+                className={
+                  submissionStyles[submission.status] ||
+                  submissionStyles.PENDING
+                }
+              >
+                {submission.status.replace(/_/g, " ")}
+              </span>
+            </div>
+
+            {/* Submission metadata */}
+            <div className="my-4 grid grid-cols-2 gap-3 border-y border-slate-100 py-3 dark:border-slate-800">
+              <div>
+                <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500">
+                  <FileText size={13} />
+                  <span className="text-[10px] font-medium">
+                    Word count
+                  </span>
+                </div>
+
+                <p className="mt-1 text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-200">
+                  {(
+                    Number(submission.final_word_count) || 0
+                  ).toLocaleString()}
+                  <span className="ml-1 text-[10px] font-normal text-slate-400">
+                    words
+                  </span>
+                </p>
               </div>
 
               <div>
-                <p className="text-sm font-medium text-white">
-                  {submission.student_name ||
-                    `Student #${submission.student}`}
-                </p>
+                <div className="flex items-center gap-1.5 text-slate-400 dark:text-slate-500">
+                  <CalendarDays size={13} />
+                  <span className="text-[10px] font-medium">
+                    Submitted
+                  </span>
+                </div>
 
-                <p className="text-xs text-slate-500">
-                  Submission #{submission.id}
+                <p className="mt-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {formatDate(submission.submitted_at)}
                 </p>
               </div>
             </div>
 
-            <span
-              className={`rounded-full border px-2 py-1 text-[9px] ${
-                submissionStyles[submission.status] ||
-                submissionStyles.PENDING
-              }`}
+            {/* Inspect action */}
+            <button
+              type="button"
+              onClick={() => onInspect(submission.id)}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 py-2.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-500/20 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
             >
-              {submission.status.replace("_", " ")}
-            </span>
-          </div>
-
-          <div className="my-4 grid grid-cols-2 gap-3 border-y border-slate-800 py-3">
-            <div>
-              <p className="text-[10px] text-slate-500">
-                Word count
-              </p>
-
-              <p className="mt-1 text-sm text-white">
-                {(Number(submission.final_word_count) || 0).toLocaleString()}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-[10px] text-slate-500">
-                Submitted
-              </p>
-
-              <p className="mt-1 text-xs text-white">
-                {formatDate(submission.submitted_at)}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onInspect(submission.id)}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-500/10 py-2.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20"
-          >
-            <Eye size={14} />
-            Inspect submission
-            <ArrowUpRight size={13} />
-          </button>
-        </div>
-      ))}
-
-      {submissions.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-800 p-10 text-center">
-          <p className="text-sm text-slate-400">
-            No submissions found.
-          </p>
-        </div>
-      )}
+              <Eye size={14} />
+              Inspect submission
+              <ArrowUpRight size={13} />
+            </button>
+          </article>
+        );
+      })}
     </div>
   );
 }

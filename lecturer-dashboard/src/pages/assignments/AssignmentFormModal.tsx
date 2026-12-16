@@ -40,27 +40,23 @@ export default function AssignmentFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
-        if (
-          event.target === event.currentTarget &&
-          !saving
-        ) {
+        if (event.target === event.currentTarget && !saving) {
           onClose();
         }
       }}
     >
-      <div className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-[#111722] shadow-2xl">
+      <div className="my-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-[var(--border-primary)] bg-[var(--bg-secondary)] shadow-2xl">
+
         {/* Modal header */}
-        <div className="flex items-center justify-between border-b border-white/[0.07] p-5">
+        <div className="flex items-center justify-between border-b border-[var(--border-primary)] p-5">
           <div>
-            <h2 className="text-xl font-bold text-white">
-              {editingAssignment
-                ? "Edit assignment"
-                : "Create assignment"}
+            <h2 className="text-xl font-bold text-[var(--text-primary)]">
+              {editingAssignment ? "Edit assignment" : "Create assignment"}
             </h2>
 
-            <p className="mt-1 text-sm text-gray-400">
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
               Configure the assignment details below.
             </p>
           </div>
@@ -70,7 +66,7 @@ export default function AssignmentFormModal({
             onClick={onClose}
             disabled={saving}
             aria-label="Close assignment form"
-            className="rounded-lg p-2 text-gray-400 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+            className="rounded-lg p-2 text-[var(--text-secondary)] transition hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)] disabled:opacity-50"
           >
             <X size={20} />
           </button>
@@ -78,14 +74,14 @@ export default function AssignmentFormModal({
 
         <form onSubmit={onSubmit}>
           <div className="max-h-[70vh] space-y-5 overflow-y-auto p-5">
+
             {/* Form error */}
             {formError && (
-              <div className="flex items-start gap-2 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-300">
-                <AlertCircle
-                  size={17}
-                  className="mt-0.5 shrink-0"
-                />
-
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-red-500/25 bg-red-500/10 p-3 text-sm text-red-500"
+              >
+                <AlertCircle size={17} className="mt-0.5 shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
@@ -99,9 +95,7 @@ export default function AssignmentFormModal({
 
                 <input
                   value={form.title}
-                  onChange={(event) =>
-                    updateForm("title", event.target.value)
-                  }
+                  onChange={(event) => updateForm("title", event.target.value)}
                   placeholder="e.g. Database Management Assignment 1"
                   required
                   className={inputClass}
@@ -115,9 +109,7 @@ export default function AssignmentFormModal({
 
                 <input
                   value={form.assignment_code}
-                  onChange={(event) =>
-                    updateForm("assignment_code", event.target.value)
-                  }
+                  onChange={(event) => updateForm("assignment_code", event.target.value)}
                   placeholder="e.g. CUITM408-A1-2026"
                   required
                   className={inputClass}
@@ -131,9 +123,7 @@ export default function AssignmentFormModal({
 
               <input
                 value={form.course}
-                onChange={(event) =>
-                  updateForm("course", event.target.value)
-                }
+                onChange={(event) => updateForm("course", event.target.value)}
                 placeholder="e.g. CUITM 408 - Internet of Things"
                 required
                 className={inputClass}
@@ -146,9 +136,7 @@ export default function AssignmentFormModal({
 
               <textarea
                 value={form.description}
-                onChange={(event) =>
-                  updateForm("description", event.target.value)
-                }
+                onChange={(event) => updateForm("description", event.target.value)}
                 rows={3}
                 placeholder="Provide a short overview of the assignment..."
                 className={`${inputClass} resize-y`}
@@ -157,15 +145,11 @@ export default function AssignmentFormModal({
 
             {/* Instructions */}
             <div>
-              <label className={labelClass}>
-                Detailed instructions
-              </label>
+              <label className={labelClass}>Detailed instructions</label>
 
               <textarea
                 value={form.instructions}
-                onChange={(event) =>
-                  updateForm("instructions", event.target.value)
-                }
+                onChange={(event) => updateForm("instructions", event.target.value)}
                 rows={5}
                 placeholder="Explain the tasks, requirements, submission expectations and any other instructions..."
                 className={`${inputClass} resize-y`}
@@ -182,9 +166,7 @@ export default function AssignmentFormModal({
                 <input
                   type="datetime-local"
                   value={form.start_time}
-                  onChange={(event) =>
-                    updateForm("start_time", event.target.value)
-                  }
+                  onChange={(event) => updateForm("start_time", event.target.value)}
                   required
                   className={inputClass}
                 />
@@ -198,9 +180,7 @@ export default function AssignmentFormModal({
                 <input
                   type="datetime-local"
                   value={form.deadline}
-                  onChange={(event) =>
-                    updateForm("deadline", event.target.value)
-                  }
+                  onChange={(event) => updateForm("deadline", event.target.value)}
                   required
                   className={inputClass}
                 />
@@ -210,50 +190,31 @@ export default function AssignmentFormModal({
             {/* Marks and file type */}
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>
-                  Total marks *
-                </label>
+                <label className={labelClass}>Total marks *</label>
 
                 <input
                   type="number"
                   min="1"
                   step="1"
                   value={form.total_marks}
-                  onChange={(event) =>
-                    updateForm("total_marks", event.target.value)
-                  }
+                  onChange={(event) => updateForm("total_marks", event.target.value)}
                   required
                   className={inputClass}
                 />
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Allowed file type *
-                </label>
+                <label className={labelClass}>Allowed file type *</label>
 
                 <select
                   value={form.allowed_file_type}
-                  onChange={(event) =>
-                    updateForm("allowed_file_type", event.target.value)
-                  }
+                  onChange={(event) => updateForm("allowed_file_type", event.target.value)}
                   className={inputClass}
                 >
-                  <option value="docx">
-                    Microsoft Word (.docx)
-                  </option>
-
-                  <option value="doc">
-                    Microsoft Word (.doc)
-                  </option>
-
-                  <option value="pdf">
-                    PDF (.pdf)
-                  </option>
-
-                  <option value="docx,pdf">
-                    Word or PDF
-                  </option>
+                  <option value="docx">Microsoft Word (.docx)</option>
+                  <option value="doc">Microsoft Word (.doc)</option>
+                  <option value="pdf">PDF (.pdf)</option>
+                  <option value="docx,pdf">Word or PDF</option>
                 </select>
               </div>
             </div>
@@ -261,43 +222,35 @@ export default function AssignmentFormModal({
             {/* Word count limits */}
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label className={labelClass}>
-                  Minimum word count
-                </label>
+                <label className={labelClass}>Minimum word count</label>
 
                 <input
                   type="number"
                   min="0"
                   step="1"
                   value={form.min_words}
-                  onChange={(event) =>
-                    updateForm("min_words", event.target.value)
-                  }
+                  onChange={(event) => updateForm("min_words", event.target.value)}
                   className={inputClass}
                 />
 
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
                   Use 0 if there is no minimum.
                 </p>
               </div>
 
               <div>
-                <label className={labelClass}>
-                  Maximum word count
-                </label>
+                <label className={labelClass}>Maximum word count</label>
 
                 <input
                   type="number"
                   min="0"
                   step="1"
                   value={form.max_words}
-                  onChange={(event) =>
-                    updateForm("max_words", event.target.value)
-                  }
+                  onChange={(event) => updateForm("max_words", event.target.value)}
                   className={inputClass}
                 />
 
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
                   Use 0 if there is no maximum.
                 </p>
               </div>
@@ -305,15 +258,11 @@ export default function AssignmentFormModal({
 
             {/* Status */}
             <div>
-              <label className={labelClass}>
-                Assignment status *
-              </label>
+              <label className={labelClass}>Assignment status *</label>
 
               <select
                 value={form.status}
-                onChange={(event) =>
-                  updateForm("status", event.target.value)
-                }
+                onChange={(event) => updateForm("status", event.target.value)}
                 className={inputClass}
               >
                 <option value="DRAFT">Draft</option>
@@ -323,20 +272,19 @@ export default function AssignmentFormModal({
                 <option value="ARCHIVED">Archived</option>
               </select>
 
-              <p className="mt-2 text-xs text-gray-500">
-                Draft assignments are hidden from students by your
-                current backend queryset.
+              <p className="mt-2 text-xs text-[var(--text-muted)]">
+                Draft assignments are hidden from students by your current backend queryset.
               </p>
             </div>
           </div>
 
           {/* Modal actions */}
-          <div className="flex flex-col-reverse gap-3 border-t border-white/[0.07] p-5 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-3 border-t border-[var(--border-primary)] p-5 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold text-gray-300 transition hover:bg-white/5 disabled:opacity-50"
+              className="rounded-xl border border-[var(--border-secondary)] px-5 py-3 text-sm font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-tertiary)] disabled:opacity-50"
             >
               Cancel
             </button>
@@ -344,23 +292,17 @@ export default function AssignmentFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center justify-center gap-2 rounded-xl bg-indigo-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex items-center justify-center gap-2 rounded-xl bg-[var(--accent-primary)] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {saving ? (
                 <>
-                  <Loader2
-                    size={17}
-                    className="animate-spin"
-                  />
+                  <Loader2 size={17} className="animate-spin" />
                   Saving...
                 </>
               ) : (
                 <>
                   <Plus size={17} />
-
-                  {editingAssignment
-                    ? "Save changes"
-                    : "Create assignment"}
+                  {editingAssignment ? "Save changes" : "Create assignment"}
                 </>
               )}
             </button>

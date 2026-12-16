@@ -13,8 +13,12 @@ export default function SuccessAlert({
   if (!message) return null;
 
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-300">
-      <CheckCircle2 size={18} />
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-sm text-[var(--success)]"
+    >
+      <CheckCircle2 size={18} className="shrink-0" />
 
       <span>{message}</span>
 
@@ -22,7 +26,7 @@ export default function SuccessAlert({
         type="button"
         onClick={onClose}
         aria-label="Dismiss notification"
-        className="ml-auto rounded-lg p-1 transition hover:bg-emerald-500/10"
+        className="ml-auto rounded-lg p-1 transition hover:bg-emerald-500/15"
       >
         <X size={16} />
       </button>

@@ -22,13 +22,16 @@ export default function AssignmentStats({
   totalWords,
 }: AssignmentStatsProps) {
   return (
-    <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section
+      aria-label="Submission statistics"
+      className="grid grid-cols-2 gap-3 xl:grid-cols-4"
+    >
       <StatCard
         title="Total submissions"
         value={total}
-        description="Recorded student submissions"
+        description="Recorded submissions"
         icon={Users}
-        accent="bg-indigo-500/10 text-indigo-400"
+        accent="bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400"
       />
 
       <StatCard
@@ -36,7 +39,7 @@ export default function AssignmentStats({
         value={submitted}
         description="Submitted documents"
         icon={CheckCircle2}
-        accent="bg-emerald-500/10 text-emerald-400"
+        accent="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"
       />
 
       <StatCard
@@ -44,15 +47,15 @@ export default function AssignmentStats({
         value={inProgress}
         description="Active student work"
         icon={Clock}
-        accent="bg-amber-500/10 text-amber-400"
+        accent="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"
       />
 
       <StatCard
         title="Total words"
-        value={totalWords}
-        description="Across recorded submissions"
+        value={totalWords.toLocaleString()}
+        description="Across all submissions"
         icon={FileText}
-        accent="bg-sky-500/10 text-sky-400"
+        accent="bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400"
       />
     </section>
   );

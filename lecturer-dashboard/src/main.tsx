@@ -1,6 +1,7 @@
 
 import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
+import { ThemeProvider } from "./context/ThemeContext";
 import {
   BrowserRouter,
   Navigate,
@@ -59,6 +60,11 @@ const TraceAIScreen = lazy(
   () => import("./pages/submission-forensic/sections/TraceAIScreen")
 );
 
+// SETTINGS PAGE
+const SettingsPage = lazy(
+  () => import("./pages/SettingsPage")
+);
+
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const user = currentUser();
 
@@ -85,7 +91,8 @@ function PageLoader() {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -104,6 +111,15 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             element={
               <RequireAuth>
                 <AssignmentDetailPage />
+              </RequireAuth>
+            }
+          />
+
+          <Route
+            path="/settings"
+            element={
+              <RequireAuth>
+                <SettingsPage />
               </RequireAuth>
             }
           />
@@ -128,6 +144,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-    </BrowserRouter>
+      </BrowserRouter>
+    </ThemeProvider>
   </React.StrictMode>
 );

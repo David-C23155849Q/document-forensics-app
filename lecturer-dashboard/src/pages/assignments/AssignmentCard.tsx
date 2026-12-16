@@ -27,15 +27,15 @@ export default function AssignmentCard({
   const status = getStatus(assignment.status);
 
   return (
-    <article className="group flex flex-col gap-4 p-5 transition hover:bg-white/[0.025] sm:flex-row sm:items-center sm:justify-between">
+    <article className="group flex flex-col gap-4 p-5 transition-colors hover:bg-[var(--bg-tertiary)] sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 gap-4">
-        <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-400 sm:flex">
+        <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)] sm:flex">
           <FileText size={21} />
         </div>
 
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate font-semibold text-white">
+            <h3 className="truncate font-semibold text-[var(--text-primary)]">
               {assignment.title}
             </h3>
 
@@ -46,11 +46,11 @@ export default function AssignmentCard({
             </span>
           </div>
 
-          <p className="mt-1 text-sm text-gray-400">
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
             {assignment.course || "No course specified"}
           </p>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-gray-500">
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--text-muted)]">
             <span className="flex items-center gap-1.5">
               <Send size={13} />
               {assignment.submission_count || 0} submissions
@@ -78,7 +78,7 @@ export default function AssignmentCard({
         <button
           type="button"
           onClick={() => onView(assignment.id)}
-          className="rounded-lg border border-white/10 px-4 py-2.5 text-xs font-semibold text-gray-300 transition hover:bg-white/10 hover:text-white"
+          className="rounded-lg border border-[var(--border-secondary)] px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]"
         >
           View details
         </button>
@@ -88,7 +88,7 @@ export default function AssignmentCard({
           onClick={() => onEdit(assignment)}
           title="Edit assignment"
           aria-label="Edit assignment"
-          className="rounded-lg border border-white/10 p-2.5 text-gray-400 transition hover:bg-indigo-500/10 hover:text-indigo-300"
+          className="rounded-lg border border-[var(--border-secondary)] p-2.5 text-[var(--text-secondary)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent-primary)]"
         >
           <Pencil size={15} />
         </button>

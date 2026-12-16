@@ -1,11 +1,146 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* =========================================
+   DOCUSPHERE DESIGN SYSTEM
+========================================= */
+
 :root {
+  font-family: ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+
   color-scheme: dark;
+
+  --bg-primary: #080b12;
+  --bg-secondary: #111722;
+  --bg-tertiary: #182131;
+  --bg-elevated: #1d293b;
+
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --border-primary: rgba(255, 255, 255, 0.08);
+  --border-secondary: #334155;
+
+  --accent-primary: #6366f1;
+  --accent-hover: #818cf8;
+  --accent-soft: rgba(99, 102, 241, 0.12);
+
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+
+  background: var(--bg-primary);
+}
+
+/* =========================================
+   LIGHT THEME
+========================================= */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-primary: #f5f7fb;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #eef2f7;
+  --bg-elevated: #ffffff;
+
+  --text-primary: #172033;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --border-primary: #e2e8f0;
+  --border-secondary: #cbd5e1;
+
+  --accent-primary: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: rgba(79, 70, 229, 0.09);
+
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #dc2626;
+
+  background: var(--bg-primary);
+}
+
+/* =========================================
+   GLOBAL BASE STYLES
+========================================= */
+
+html {
+  min-height: 100%;
+  background: var(--bg-primary);
 }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: inherit;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* =========================================
+   REUSABLE THEME UTILITIES
+========================================= */
+
+@layer utilities {
+  .theme-bg {
+    background-color: var(--bg-primary);
+  }
+
+  .theme-surface {
+    background-color: var(--bg-secondary);
+  }
+
+  .theme-surface-secondary {
+    background-color: var(--bg-tertiary);
+  }
+
+  .theme-text {
+    color: var(--text-primary);
+  }
+
+  .theme-text-secondary {
+    color: var(--text-secondary);
+  }
+
+  .theme-text-muted {
+    color: var(--text-muted);
+  }
+
+  .theme-border {
+    border-color: var(--border-primary);
+  }
+}
+
+/* =========================================
+   ACCESSIBILITY
+========================================= */
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-primary);
+  color: white;
 }
