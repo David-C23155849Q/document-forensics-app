@@ -767,6 +767,13 @@ export const Api = {
     api
       .get(`/submissions/${submissionId}/report/`)
       .then((r) => r.data),
+
+  reportPdf: (submissionId: number) =>
+    api
+      .get(`/submissions/${submissionId}/report/?format=pdf`, {
+        responseType: "blob",
+      })
+      .then((r) => r.data),
 };
 
 // --------------------------------------------------

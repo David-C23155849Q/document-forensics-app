@@ -59,21 +59,7 @@ export default function DocumentViewer({
   const [mode, setMode] = useState<ViewerMode>("insertions");
   const [activeIndex, setActiveIndex] = useState(0);
 
-  // testing somthing
 
-    useEffect(() => {
-    if (!documentText) return;
-
-    console.log("DOCUMENT STRUCTURE CHECK:", {
-      lineBreaks: (documentText.match(/\n/g) || []).length,
-      carriageReturns: (documentText.match(/\r/g) || []).length,
-      doubleLineBreaks: (documentText.match(/\n\s*\n/g) || []).length,
-      paragraphs: documentText
-        .split(/\n\s*\n/)
-        .filter((paragraph) => paragraph.trim()).length,
-      preview: JSON.stringify(documentText.slice(0, 500)),
-    });
-  }, [documentText]);
 
 
   // Find each insertion passage in the reconstructed final document.
@@ -251,51 +237,92 @@ export default function DocumentViewer({
   }, [activeEvidence]);
 
   // Render document text with all matching evidence highlighted.
-  const renderDocument = () => {
-    if (!documentText) return null;
+  // Convert Word paragraph separators into visible paragraph spacing.
+// This preserves the original text positions used by evidence highlighting.
+const renderTextSegment = (
+  text: string,
+  keyPrefix: string
+): React.ReactNode[] => {
+  const parts = text.split(/(\r\n|\r|\n)/g);
 
-    if (!visibleRanges.length) {
-      return documentText;
-    }
+  return parts.map((part, index) => {
+    if (!part) return null;
 
-    const elements: React.ReactNode[] = [];
-    let cursor = 0;
-
-    visibleRanges.forEach((range, index) => {
-      if (range.start < cursor) return;
-
-      if (range.start > cursor) {
-        elements.push(
-          documentText.slice(cursor, range.start)
-        );
-      }
-
-      const isActive = index === activeIndex;
-
-      elements.push(
-        <mark
-          key={range.id}
-          id={`document-evidence-${range.id}`}
-          title={`Evidence ${index + 1}: ${range.words} words`}
-          className={`rounded-sm border-b-2 px-1 py-0.5 transition-colors ${
-            isActive
-              ? "border-amber-600 bg-amber-300 text-amber-950 ring-2 ring-amber-400/50"
-              : "border-emerald-500 bg-emerald-200 text-emerald-950"
-          }`}
-        >
-          {documentText.slice(range.start, range.end)}
-        </mark>
+    if (/^(\r\n|\r|\n)$/.test(part)) {
+      return (
+        <span key={`${keyPrefix}-break-${index}`}>
+          <br />
+          <br />
+        </span>
       );
-
-      cursor = range.end;
-    });
-
-    if (cursor < documentText.length) {
-      elements.push(documentText.slice(cursor));
     }
 
-    return elements;
-  };
+    return (
+      <span key={`${keyPrefix}-text-${index}`}>
+        {part}
+      </span>
+    );
+  });
+};
+
+
+// Render document text while preserving evidence highlighting.
+const renderDocument = () => {
+  if (!documentText) return null;
+
+  if (!visibleRanges.length) {
+    return renderTextSegment(documentText, "document");
+  }
+
+  const elements: React.ReactNode[] = [];
+  let cursor = 0;
+
+  visibleRanges.forEach((range, index) => {
+    if (range.start < cursor) return;
+
+    if (range.start > cursor) {
+      elements.push(
+        ...renderTextSegment(
+          documentText.slice(cursor, range.start),
+          `before-${range.id}`
+        )
+      );
+    }
+
+    const isActive = index === activeIndex;
+
+    elements.push(
+      <mark
+        key={range.id}
+        id={`document-evidence-${range.id}`}
+        title={`Evidence ${index + 1}: ${range.words} words`}
+        className={`rounded-sm border-b-2 px-1 py-0.5 transition-colors ${
+          isActive
+            ? "border-amber-600 bg-amber-300 text-amber-950 ring-2 ring-amber-400/50"
+            : "border-emerald-500 bg-emerald-200 text-emerald-950"
+        }`}
+      >
+        {renderTextSegment(
+          documentText.slice(range.start, range.end),
+          `evidence-${range.id}`
+        )}
+      </mark>
+    );
+
+    cursor = range.end;
+  });
+
+  if (cursor < documentText.length) {
+    elements.push(
+      ...renderTextSegment(
+        documentText.slice(cursor),
+        "document-end"
+      )
+    );
+  }
+
+  return elements;
+};
 
   const formatTimestamp = (timestamp?: string) => {
     if (!timestamp) return "Not available";

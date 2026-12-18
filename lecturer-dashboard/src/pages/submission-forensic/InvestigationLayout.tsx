@@ -1,12 +1,16 @@
 
+import { useState } from "react";
+
 import {
   Activity,
   ArrowLeft,
   BarChart3,
+  Download,
   FileSearch,
   GitCompareArrows,
   Home,
   LayoutDashboard,
+  Loader2,
   PlayCircle,
   ShieldCheck,
   Sparkles,
@@ -18,6 +22,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 
+import { Api } from "../../lib/api";
 import type { InvestigationData } from "./investigationTypes";
 
 type InvestigationLayoutProps = {
@@ -28,42 +33,13 @@ type InvestigationLayoutProps = {
 };
 
 const navigation = [
-  {
-    label: "Overview",
-    path: "",
-    icon: LayoutDashboard,
-    end: true,
-  },
-  {
-    label: "Activity Timeline",
-    path: "timeline",
-    icon: Activity,
-  },
-  {
-    label: "Document Examination",
-    path: "examination",
-    icon: FileSearch,
-  },
-  {
-    label: "Document Comparison",
-    path: "comparison",
-    icon: GitCompareArrows,
-  },
-  {
-    label: "Document Playback",
-    path: "playback",
-    icon: PlayCircle,
-  },
-  {
-    label: "Activity Analytics",
-    path: "analytics",
-    icon: BarChart3,
-  },
-  {
-    label: "TRACE AI",
-    path: "trace-ai",
-    icon: Sparkles,
-  },
+  { label: "Overview", path: "", icon: LayoutDashboard, end: true },
+  { label: "Activity Timeline", path: "timeline", icon: Activity },
+  { label: "Document Examination", path: "examination", icon: FileSearch },
+  { label: "Document Comparison", path: "comparison", icon: GitCompareArrows },
+  { label: "Document Playback", path: "playback", icon: PlayCircle },
+  { label: "Activity Analytics", path: "analytics", icon: BarChart3 },
+  { label: "TRACE AI", path: "trace-ai", icon: Sparkles },
 ];
 
 export default function InvestigationLayout({
@@ -73,6 +49,36 @@ export default function InvestigationLayout({
   context,
 }: InvestigationLayoutProps) {
   const navigate = useNavigate();
+  const [downloading, setDownloading] = useState(false);
+
+  const handleDownloadReport = async () => {
+    if (!context.submissionId || downloading) return;
+
+    try {
+      setDownloading(true);
+
+      const pdfBlob = await Api.reportPdf(context.submissionId);
+
+      const url = window.URL.createObjectURL(
+        new Blob([pdfBlob], { type: "application/pdf" })
+      );
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `DocuSphere_Submission_${context.submissionId}.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("PDF report download failed:", error);
+      window.alert("Unable to download the forensic report. Please try again.");
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -90,7 +96,6 @@ export default function InvestigationLayout({
           <div className="min-w-0">
             <div className="mb-2 flex items-center gap-2">
               <ShieldCheck size={15} className="text-indigo-400" />
-
               <span className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
                 DocuSphere / Forensic Investigation
               </span>
@@ -105,7 +110,7 @@ export default function InvestigationLayout({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {status && (
               <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-300">
                 {status.replace(/_/g, " ")}
@@ -116,17 +121,32 @@ export default function InvestigationLayout({
               <Activity size={14} />
               Investigation loaded
             </span>
+
+            <button
+              onClick={handleDownloadReport}
+              disabled={downloading}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-500 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-950/20 transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {downloading ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Generating PDF...
+                </>
+              ) : (
+                <>
+                  <Download size={16} />
+                  Download PDF Report
+                </>
+              )}
+            </button>
           </div>
         </div>
       </div>
 
       {/* INVESTIGATION WORKSPACE */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
-
         {/* SIDEBAR */}
         <aside className="h-fit rounded-2xl border border-slate-800 bg-slate-900/70 p-3 lg:sticky lg:top-6">
-
-          {/* HOME BUTTON */}
           <button
             onClick={() => navigate("/")}
             className="mb-4 flex w-full items-center gap-3 rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3 py-3 text-sm font-medium text-indigo-300 transition hover:border-indigo-400/40 hover:bg-indigo-500/20 hover:text-white"

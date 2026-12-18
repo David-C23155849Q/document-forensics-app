@@ -41,13 +41,12 @@ function getEventDescription(event: ForensicEventRow): string {
   return event.event_type.replace(/_/g, " ");
 }
 
+
 function renderDocument(
   content: string,
   operations: DocumentDiffOperation[],
   side: "before" | "after"
 ) {
-  const words = content ? content.split(/\s+/) : [];
-
   const changedRanges = operations
     .filter((operation) => {
       if (side === "before") {
@@ -65,12 +64,49 @@ function renderDocument(
           : operation.new_words.length,
     }));
 
+  // Preserve original whitespace and paragraph separators.
+  const tokens = content.match(/\s+|\S+/g) ?? [];
+
+  let wordIndex = 0;
+
   return (
     <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700 dark:text-slate-300">
-      {words.map((word, index) => {
+      {tokens.map((token, tokenIndex) => {
+        // Preserve spaces, tabs and paragraph boundaries.
+        if (/^\s+$/.test(token)) {
+          const parts = token.split(/(\r\n|\r|\n)/g);
+
+          return (
+            <span key={`whitespace-${tokenIndex}`}>
+              {parts.map((part, partIndex) => {
+                if (!part) return null;
+
+                if (/^(\r\n|\r|\n)$/.test(part)) {
+                  return (
+                    <span key={`break-${partIndex}`}>
+                      <br />
+                      <br />
+                    </span>
+                  );
+                }
+
+                return (
+                  <span key={`space-${partIndex}`}>
+                    {part}
+                  </span>
+                );
+              })}
+            </span>
+          );
+        }
+
+        // Preserve the original word-based diff positions.
+        const currentWordIndex = wordIndex++;
+
         const changed = changedRanges.some(
           (range) =>
-            index >= range.start && index < range.start + range.length
+            currentWordIndex >= range.start &&
+            currentWordIndex < range.start + range.length
         );
 
         const highlightClass = changed
@@ -80,15 +116,16 @@ function renderDocument(
           : "";
 
         return (
-          <span key={`${index}-${word}`}>
-            <span className={highlightClass}>{word}</span>
-            {index < words.length - 1 ? " " : ""}
+          <span key={`word-${tokenIndex}`} className={highlightClass}>
+            {token}
           </span>
         );
       })}
     </div>
   );
 }
+
+
 
 function StatCard({
   label,

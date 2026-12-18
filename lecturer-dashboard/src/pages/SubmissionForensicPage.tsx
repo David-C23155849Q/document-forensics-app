@@ -68,9 +68,9 @@ export default function SubmissionForensicPage() {
 
   const [searchQuery, setSearchQuery] = useState("");
 
-  // --------------------------------------------------
-  // WORD COUNT TRAJECTORY
-  // --------------------------------------------------
+  
+  // WORD COUNT TRAJECTORY GOTTA REM TO DELETE THIS TIME TIME AFTER INTEGRATION WITH THE BACKEND IS DONE
+ 
 
   const chartData = useMemo<ChartPoint[]>(() => {
     const trajectory =

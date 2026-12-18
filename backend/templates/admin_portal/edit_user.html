@@ -1,0 +1,994 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit {{ account.username }} | DocuSphere</title>
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}">
+
+    <style>
+        :root {
+            --edit-ink: #18263d;
+            --edit-muted: #77849a;
+            --edit-border: #e6eaf1;
+            --edit-blue: #365bd5;
+            --edit-background: #f5f7fb;
+        }
+
+        .edit-page {
+            max-width: 1250px;
+            margin: 0 auto;
+            padding-bottom: 40px;
+        }
+
+        /* BREADCRUMB */
+
+        .edit-breadcrumb {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 9px 0 23px;
+            color: #a0aaba;
+            font-size: 12px;
+        }
+
+        .edit-breadcrumb a {
+            color: #64748b;
+            text-decoration: none;
+        }
+
+        .edit-breadcrumb a:hover {
+            color: var(--edit-blue);
+        }
+
+        .edit-breadcrumb strong {
+            color: #334155;
+        }
+
+        /* PAGE INTRO */
+
+        .edit-intro {
+            margin-bottom: 22px;
+        }
+
+        .edit-intro-label {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            margin-bottom: 8px;
+            color: var(--edit-blue);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 1.1px;
+            text-transform: uppercase;
+        }
+
+        .edit-intro h2 {
+            margin: 0;
+            color: var(--edit-ink);
+            font-size: 25px;
+            font-weight: 780;
+            letter-spacing: -.7px;
+        }
+
+        .edit-intro p {
+            margin: 7px 0 0;
+            color: var(--edit-muted);
+            font-size: 13px;
+        }
+
+        /* PROFILE SUMMARY */
+
+        .edit-profile-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            padding: 21px 24px;
+            margin-bottom: 23px;
+            border: 1px solid var(--edit-border);
+            border-radius: 11px;
+            background: #fff;
+        }
+
+        .edit-profile-identity {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            min-width: 0;
+        }
+
+        .edit-profile-avatar {
+            width: 52px;
+            height: 52px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            border-radius: 12px;
+            background: #eaf0ff;
+            color: var(--edit-blue);
+            font-size: 21px;
+            font-weight: 800;
+        }
+
+        .edit-profile-identity h3 {
+            margin: 0;
+            color: #26354b;
+            font-size: 15px;
+            font-weight: 750;
+        }
+
+        .edit-profile-identity p {
+            margin: 5px 0 0;
+            color: #8793a4;
+            font-size: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .edit-profile-role {
+            padding: 7px 11px;
+            border-radius: 6px;
+            background: #eef2ff;
+            color: #435bb8;
+            font-size: 10px;
+            font-weight: 750;
+            letter-spacing: .5px;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        /* LAYOUT */
+
+        .edit-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 285px;
+            gap: 22px;
+            align-items: start;
+        }
+
+        .edit-form-column,
+        .edit-side-column {
+            min-width: 0;
+        }
+
+        .edit-form-column {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        /* CARDS */
+
+        .edit-card {
+            overflow: hidden;
+            border: 1px solid var(--edit-border);
+            border-radius: 10px;
+            background: #fff;
+            box-shadow: 0 2px 8px rgba(20, 35, 60, .02);
+        }
+
+        .edit-card-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 18px 22px;
+            border-bottom: 1px solid #edf0f5;
+        }
+
+        .edit-card-icon {
+            width: 35px;
+            height: 35px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            border-radius: 8px;
+            background: #eef2ff;
+            color: var(--edit-blue);
+            font-size: 15px;
+        }
+
+        .edit-card-header h3 {
+            margin: 0;
+            color: #28364b;
+            font-size: 13px;
+            font-weight: 750;
+        }
+
+        .edit-card-header p {
+            margin: 4px 0 0;
+            color: #96a1b0;
+            font-size: 11px;
+        }
+
+        .edit-card-body {
+            padding: 22px;
+        }
+
+        /* FORM FIELDS */
+
+        .edit-form {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .edit-form-group {
+            min-width: 0;
+        }
+
+        .edit-form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #42516a;
+            font-size: 11px;
+            font-weight: 750;
+        }
+
+        .edit-form-group input {
+            width: 100%;
+            min-height: 43px;
+            box-sizing: border-box;
+            padding: 10px 12px;
+            border: 1px solid #dfe4ec;
+            border-radius: 7px;
+            outline: none;
+            background: #fff;
+            color: #28364b;
+            font-family: inherit;
+            font-size: 12px;
+            transition: border-color .18s, box-shadow .18s;
+        }
+
+        .edit-form-group input:hover {
+            border-color: #b9c5d8;
+        }
+
+        .edit-form-group input:focus {
+            border-color: var(--edit-blue);
+            box-shadow: 0 0 0 3px rgba(54, 91, 213, .10);
+        }
+
+        .edit-form-group input:disabled {
+            background: #f5f7fa;
+            color: #8490a1;
+            border-color: #e8ecf2;
+            cursor: not-allowed;
+        }
+
+        .edit-form-group small {
+            display: block;
+            margin-top: 7px;
+            color: #9aa4b2;
+            font-size: 10px;
+            line-height: 1.5;
+        }
+
+        .edit-form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 17px;
+        }
+
+        .edit-field-divider {
+            height: 1px;
+            background: #edf0f5;
+            margin: 2px 0;
+        }
+
+        .edit-readonly-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        /* ROLE SPECIFIC */
+
+        .edit-role-section .edit-card-icon {
+            background: #eaf7f1;
+            color: #16845b;
+        }
+
+        .edit-role-note {
+            padding: 12px 14px;
+            margin-bottom: 20px;
+            border-radius: 7px;
+            background: #f4f8ff;
+            color: #637494;
+            font-size: 11px;
+            line-height: 1.6;
+        }
+
+        /* RIGHT SIDEBAR */
+
+        .edit-side-column {
+            display: flex;
+            flex-direction: column;
+            gap: 17px;
+        }
+
+        .edit-side-card {
+            padding: 19px;
+            border: 1px solid var(--edit-border);
+            border-radius: 10px;
+            background: #fff;
+        }
+
+        .edit-side-card h3 {
+            margin: 0;
+            color: #29374c;
+            font-size: 13px;
+            font-weight: 750;
+        }
+
+        .edit-side-card > p {
+            margin: 6px 0 16px;
+            color: #96a1b0;
+            font-size: 11px;
+            line-height: 1.6;
+        }
+
+        .edit-guidance-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .edit-guidance-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .edit-guidance-number {
+            width: 23px;
+            height: 23px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            border-radius: 6px;
+            background: #eff3ff;
+            color: var(--edit-blue);
+            font-size: 10px;
+            font-weight: 800;
+        }
+
+        .edit-guidance-item strong {
+            display: block;
+            margin-bottom: 3px;
+            color: #42516a;
+            font-size: 11px;
+        }
+
+        .edit-guidance-item span {
+            display: block;
+            color: #929dad;
+            font-size: 10px;
+            line-height: 1.5;
+        }
+
+        .edit-security-note {
+            padding: 13px;
+            border: 1px solid #e5eafa;
+            border-radius: 7px;
+            background: #f7f9ff;
+            color: #687a9c;
+            font-size: 10px;
+            line-height: 1.7;
+        }
+
+        .edit-security-note strong {
+            color: #405a96;
+        }
+
+        /* ACTION BAR */
+
+        .edit-action-bar {
+            position: sticky;
+            bottom: 12px;
+            z-index: 5;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            padding: 14px 18px;
+            margin-top: 19px;
+            border: 1px solid #e4e8f0;
+            border-radius: 9px;
+            background: rgba(255, 255, 255, .96);
+            box-shadow: 0 5px 20px rgba(20, 35, 60, .08);
+            backdrop-filter: blur(10px);
+        }
+
+        .edit-action-hint {
+            color: #8995a5;
+            font-size: 10px;
+        }
+
+        .edit-action-buttons {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .edit-cancel-button,
+        .edit-save-button {
+            min-height: 39px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 0 16px;
+            border-radius: 7px;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 750;
+            text-decoration: none;
+            cursor: pointer;
+            transition: .18s ease;
+        }
+
+        .edit-cancel-button {
+            border: 1px solid #e0e5ed;
+            background: #fff;
+            color: #64748b;
+        }
+
+        .edit-cancel-button:hover {
+            background: #f7f9fc;
+        }
+
+        .edit-save-button {
+            border: 1px solid var(--edit-blue);
+            background: var(--edit-blue);
+            color: #fff;
+        }
+
+        .edit-save-button:hover {
+            border-color: #2948b8;
+            background: #2948b8;
+            box-shadow: 0 3px 8px rgba(54, 91, 213, .18);
+        }
+
+        /* MESSAGES */
+
+        .edit-messages {
+            margin-bottom: 18px;
+        }
+
+        /* FOOTER */
+
+        .edit-footer {
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+            margin-top: 28px;
+            padding-top: 17px;
+            border-top: 1px solid #e5e9f0;
+            color: #a0a9b6;
+            font-size: 10px;
+        }
+
+        /* RESPONSIVE */
+
+        @media (max-width: 1000px) {
+            .edit-layout {
+                grid-template-columns: minmax(0, 1fr) 245px;
+                gap: 15px;
+            }
+        }
+
+        @media (max-width: 800px) {
+            .edit-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .edit-side-column {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                align-items: start;
+            }
+        }
+
+        @media (max-width: 560px) {
+            .edit-profile-banner {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .edit-form-grid,
+            .edit-readonly-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .edit-side-column {
+                display: flex;
+            }
+
+            .edit-action-bar {
+                align-items: stretch;
+                flex-direction: column;
+            }
+
+            .edit-action-buttons {
+                width: 100%;
+            }
+
+            .edit-action-buttons a,
+            .edit-action-buttons button {
+                flex: 1;
+            }
+
+            .edit-action-hint {
+                display: none;
+            }
+
+            .edit-card-body {
+                padding: 17px;
+            }
+
+            .edit-footer {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body class="admin-body">
+
+<div class="admin-layout">
+
+    <aside class="sidebar">
+
+        <div class="sidebar-brand">
+            <img src="{% static 'images/docusphere-logo.png' %}" alt="DocuSphere">
+            <div>
+                <h2>DocuSphere</h2>
+                <span>Administration</span>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <p class="nav-heading">MAIN MENU</p>
+
+            <a href="{% url 'admin_portal:dashboard' %}" class="nav-link">
+                <span>▦</span> Dashboard
+            </a>
+
+            <a href="{% url 'admin_portal:users' %}" class="nav-link active">
+                <span>♙</span> User Management
+            </a>
+
+            <a href="#" class="nav-link">
+                <span>⇄</span> Student Allocations
+            </a>
+
+            <p class="nav-heading">MONITORING</p>
+
+            <a href="#" class="nav-link">
+                <span>◷</span> Activity &amp; Audit
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="admin-avatar">A</div>
+
+            <div class="admin-details">
+                <strong>{{ request.user.username }}</strong>
+                <span>Administrator</span>
+            </div>
+
+            <form method="POST" action="{% url 'admin_portal:logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="logout-button">Logout</button>
+            </form>
+        </div>
+
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <h1>Edit Account</h1>
+                <p>Update user information and profile details.</p>
+            </div>
+
+            <div class="topbar-right">
+                <span class="system-status">
+                    <span class="status-dot"></span>
+                    System Administration
+                </span>
+                <div class="topbar-avatar">A</div>
+            </div>
+        </header>
+
+        <div class="edit-page">
+
+            <div class="edit-breadcrumb">
+                <a href="{% url 'admin_portal:dashboard' %}">Dashboard</a>
+                <span>/</span>
+                <a href="{% url 'admin_portal:users' %}">User Management</a>
+                <span>/</span>
+                <a href="{% url 'admin_portal:user-detail' account.id %}">Account Profile</a>
+                <span>/</span>
+                <strong>Edit Account</strong>
+            </div>
+
+            <div class="edit-intro">
+                <div class="edit-intro-label">
+                    <span>✎</span> ACCOUNT MANAGEMENT
+                </div>
+                <h2>Edit user information</h2>
+                <p>Make changes to the account details and associated profile information.</p>
+            </div>
+
+            {% if messages %}
+                <div class="edit-messages">
+                    {% for message in messages %}
+                        <div class="admin-message {{ message.tags }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <!-- PROFILE SUMMARY -->
+
+            <section class="edit-profile-banner">
+
+                <div class="edit-profile-identity">
+
+                    <div class="edit-profile-avatar">
+                        {% if account.first_name %}
+                            {{ account.first_name|first|upper }}
+                        {% else %}
+                            {{ account.username|first|upper }}
+                        {% endif %}
+                    </div>
+
+                    <div>
+                        <h3>
+                            {% if account.first_name or account.last_name %}
+                                {{ account.first_name }} {{ account.last_name }}
+                            {% else %}
+                                {{ account.username }}
+                            {% endif %}
+                        </h3>
+
+                        <p>@{{ account.username }} · {{ account.email|default:"No email provided" }}</p>
+                    </div>
+
+                </div>
+
+                <span class="edit-profile-role">
+                    {{ account.get_role_display }}
+                </span>
+
+            </section>
+
+            <!-- FORM -->
+
+            <form method="POST"
+                  action="{% url 'admin_portal:edit-user' account.id %}"
+                  class="edit-form">
+
+                {% csrf_token %}
+
+                <div class="edit-layout">
+
+                    <div class="edit-form-column">
+
+                        <!-- ACCOUNT INFORMATION -->
+
+                        <section class="edit-card">
+
+                            <div class="edit-card-header">
+                                <div class="edit-card-icon">◈</div>
+                                <div>
+                                    <h3>Account Information</h3>
+                                    <p>System identity and account classification.</p>
+                                </div>
+                            </div>
+
+                            <div class="edit-card-body">
+
+                                <div class="edit-readonly-grid">
+
+                                    <div class="edit-form-group">
+                                        <label for="username">Username</label>
+                                        <input type="text"
+                                               id="username"
+                                               value="{{ account.username }}"
+                                               disabled>
+                                        <small>Username cannot be changed here.</small>
+                                    </div>
+
+                                    <div class="edit-form-group">
+                                        <label for="account_role">Account Role</label>
+                                        <input type="text"
+                                               id="account_role"
+                                               value="{{ account.get_role_display }}"
+                                               disabled>
+                                        <small>Role changes are managed separately.</small>
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </section>
+
+                        <!-- PERSONAL INFORMATION -->
+
+                        <section class="edit-card">
+
+                            <div class="edit-card-header">
+                                <div class="edit-card-icon">♙</div>
+                                <div>
+                                    <h3>Personal Information</h3>
+                                    <p>Update the user's registered personal details.</p>
+                                </div>
+                            </div>
+
+                            <div class="edit-card-body">
+
+                                <div class="edit-form-grid">
+
+                                    <div class="edit-form-group">
+                                        <label for="first_name">First Name <span style="color:#d14b5a;">*</span></label>
+                                        <input type="text"
+                                               id="first_name"
+                                               name="first_name"
+                                               value="{{ account.first_name }}"
+                                               placeholder="Enter first name"
+                                               required>
+                                    </div>
+
+                                    <div class="edit-form-group">
+                                        <label for="last_name">Last Name <span style="color:#d14b5a;">*</span></label>
+                                        <input type="text"
+                                               id="last_name"
+                                               name="last_name"
+                                               value="{{ account.last_name }}"
+                                               placeholder="Enter last name"
+                                               required>
+                                    </div>
+
+                                </div>
+
+                                <div class="edit-field-divider"></div>
+
+                                <div class="edit-form-group">
+                                    <label for="email">Email Address</label>
+                                    <input type="email"
+                                           id="email"
+                                           name="email"
+                                           value="{{ account.email }}"
+                                           placeholder="name@example.com">
+                                    <small>Use a valid email address associated with this user.</small>
+                                </div>
+
+                            </div>
+
+                        </section>
+
+                        <!-- STUDENT INFORMATION -->
+
+                        {% if account.role == "STUDENT" %}
+
+                            <section class="edit-card edit-role-section">
+
+                                <div class="edit-card-header">
+                                    <div class="edit-card-icon">▤</div>
+                                    <div>
+                                        <h3>Academic Information</h3>
+                                        <p>Student identification and academic placement.</p>
+                                    </div>
+                                </div>
+
+                                <div class="edit-card-body">
+
+                                    <div class="edit-role-note">
+                                        These details are associated with the student's academic profile.
+                                    </div>
+
+                                    <div class="edit-form">
+
+                                        <div class="edit-form-group">
+                                            <label for="student_number">Student Number <span style="color:#d14b5a;">*</span></label>
+                                            <input type="text"
+                                                   id="student_number"
+                                                   name="student_number"
+                                                   value="{{ student_profile.student_number|default:'' }}"
+                                                   placeholder="Enter student number"
+                                                   required>
+                                        </div>
+
+                                        <div class="edit-form-grid">
+
+                                            <div class="edit-form-group">
+                                                <label for="programme">Programme</label>
+                                                <input type="text"
+                                                       id="programme"
+                                                       name="programme"
+                                                       value="{{ student_profile.programme|default:'' }}"
+                                                       placeholder="Enter programme">
+                                            </div>
+
+                                            <div class="edit-form-group">
+                                                <label for="student_department">Department</label>
+                                                <input type="text"
+                                                       id="student_department"
+                                                       name="student_department"
+                                                       value="{{ student_profile.department|default:'' }}"
+                                                       placeholder="Enter department">
+                                            </div>
+
+                                        </div>
+
+                                    </div>
+
+                                </div>
+
+                            </section>
+
+                        {% elif account.role == "LECTURER" %}
+
+                            <section class="edit-card edit-role-section">
+
+                                <div class="edit-card-header">
+                                    <div class="edit-card-icon">▣</div>
+                                    <div>
+                                        <h3>Staff Information</h3>
+                                        <p>Staff identification and departmental assignment.</p>
+                                    </div>
+                                </div>
+
+                                <div class="edit-card-body">
+
+                                    <div class="edit-role-note">
+                                        These details are associated with the lecturer's staff profile.
+                                    </div>
+
+                                    <div class="edit-form">
+
+                                        <div class="edit-form-group">
+                                            <label for="staff_number">Staff Number <span style="color:#d14b5a;">*</span></label>
+                                            <input type="text"
+                                                   id="staff_number"
+                                                   name="staff_number"
+                                                   value="{{ lecturer_profile.staff_number|default:'' }}"
+                                                   placeholder="Enter staff number"
+                                                   required>
+                                        </div>
+
+                                        <div class="edit-form-group">
+                                            <label for="lecturer_department">Department</label>
+                                            <input type="text"
+                                                   id="lecturer_department"
+                                                   name="lecturer_department"
+                                                   value="{{ lecturer_profile.department|default:'' }}"
+                                                   placeholder="Enter department">
+                                        </div>
+
+                                    </div>
+
+                                </div>
+
+                            </section>
+
+                        {% endif %}
+
+                    </div>
+
+                    <!-- GUIDANCE SIDEBAR -->
+
+                    <aside class="edit-side-column">
+
+                        <section class="edit-side-card">
+
+                            <h3>Editing Guidelines</h3>
+                            <p>Keep account information accurate and consistent.</p>
+
+                            <div class="edit-guidance-list">
+
+                                <div class="edit-guidance-item">
+                                    <div class="edit-guidance-number">1</div>
+                                    <div>
+                                        <strong>Verify personal details</strong>
+                                        <span>Check names and email addresses before saving.</span>
+                                    </div>
+                                </div>
+
+                                <div class="edit-guidance-item">
+                                    <div class="edit-guidance-number">2</div>
+                                    <div>
+                                        <strong>Check identification</strong>
+                                        <span>Ensure student or staff numbers are correct.</span>
+                                    </div>
+                                </div>
+
+                                <div class="edit-guidance-item">
+                                    <div class="edit-guidance-number">3</div>
+                                    <div>
+                                        <strong>Review changes</strong>
+                                        <span>Confirm all updated information before submitting.</span>
+                                    </div>
+                                </div>
+
+                            </div>
+
+                        </section>
+
+                        <section class="edit-side-card">
+
+                            <h3>Account Security</h3>
+                            <p>Important information about this editing operation.</p>
+
+                            <div class="edit-security-note">
+                                <strong>Protected account settings</strong><br>
+                                The username and account role are read-only on this page.
+                                Editing these details will not change the user's password
+                                or account access status.
+                            </div>
+
+                        </section>
+
+                        <section class="edit-side-card">
+
+                            <h3>Need to cancel?</h3>
+                            <p>Leave this form without saving the changes.</p>
+
+                            <a href="{% url 'admin_portal:user-detail' account.id %}"
+                               class="edit-cancel-button"
+                               style="width:100%; box-sizing:border-box;">
+                                ← Return to Account Profile
+                            </a>
+
+                        </section>
+
+                    </aside>
+
+                </div>
+
+                <!-- SAVE ACTIONS -->
+
+                <div class="edit-action-bar">
+
+                    <span class="edit-action-hint">
+                        Changes will be applied when you save this account.
+                    </span>
+
+                    <div class="edit-action-buttons">
+
+                        <a href="{% url 'admin_portal:user-detail' account.id %}"
+                           class="edit-cancel-button">
+                            Cancel
+                        </a>
+
+                        <button type="submit" class="edit-save-button">
+                            ✓ Save Changes
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+            <footer class="edit-footer">
+                <span>DocuSphere Administration</span>
+                <span>Academic Document Intelligence Platform</span>
+            </footer>
+
+        </div>
+
+    </main>
+
+</div>
+
+</body>
+</html>

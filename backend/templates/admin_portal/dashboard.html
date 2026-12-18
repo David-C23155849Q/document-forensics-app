@@ -1,0 +1,221 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | DocuSphere</title>
+    <link rel="stylesheet" href="{% static 'css/admin.css' %}">
+</head>
+<body class="admin-body">
+
+<div class="admin-layout">
+
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <img src="{% static 'images/docusphere-logo.png' %}" alt="DocuSphere">
+            <div>
+                <h2>DocuSphere</h2>
+                <span>Administration</span>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <p class="nav-heading">MAIN MENU</p>
+
+            <a href="{% url 'admin_portal:dashboard' %}" class="nav-link active">
+                <span>▦</span> Dashboard
+            </a>
+
+            <a href="{% url 'admin_portal:users' %}" class="nav-link">
+                <span>♙</span> User Management
+            </a>
+
+            <a href="#" class="nav-link">
+                <span>⇄</span> Student Allocations
+            </a>
+
+            <p class="nav-heading">MONITORING</p>
+
+            <a href="#" class="nav-link">
+                <span>◷</span> Activity & Audit
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="admin-avatar">A</div>
+            <div class="admin-details">
+                <strong>{{ request.user.username }}</strong>
+                <span>Administrator</span>
+            </div>
+
+            <form method="POST" action="{% url 'admin_portal:logout' %}">
+                {% csrf_token %}
+                <button type="submit" class="logout-button" title="Sign out">
+                    ⇥
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <h1>Dashboard</h1>
+                <p>Overview of your DocuSphere platform.</p>
+            </div>
+
+            <div class="topbar-right">
+                <span class="system-status">
+                    <span class="status-dot"></span>
+                    System Administration
+                </span>
+                <div class="topbar-avatar">A</div>
+            </div>
+        </header>
+
+        <section class="welcome-section">
+            <div>
+                <h2>Welcome back, {{ request.user.username }}.</h2>
+                <p>Manage accounts, lecturer allocations and platform activity.</p>
+            </div>
+            <span class="date-label">{% now "d F Y" %}</span>
+        </section>
+
+        <section class="stats-grid">
+
+            <div class="stat-card">
+                <div class="stat-icon blue">♙</div>
+                <p>Total Users</p>
+                <h3>{{ total_users }}</h3>
+                <span>Registered accounts</span>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon purple">♧</div>
+                <p>Students</p>
+                <h3>{{ total_students }}</h3>
+                <span>Student accounts</span>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon green">♙</div>
+                <p>Lecturers</p>
+                <h3>{{ total_lecturers }}</h3>
+                <span>Lecturer accounts</span>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon orange">⚙</div>
+                <p>Administrators</p>
+                <h3>{{ total_admins }}</h3>
+                <span>Administrator accounts</span>
+            </div>
+
+        </section>
+
+        <section class="content-grid">
+
+            <div class="panel activity-panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Recent Activity</h2>
+                        <p>Latest recorded platform actions.</p>
+                    </div>
+                    <a href="#" class="view-all">View all</a>
+                </div>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>USER</th>
+                                <th>ACTION</th>
+                                <th>OBJECT</th>
+                                <th>DATE</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for log in recent_audit_logs %}
+                            <tr>
+                                <td>
+                                    <strong>
+                                        {% if log.user %}
+                                            {{ log.user.username }}
+                                        {% else %}
+                                            System / Unknown
+                                        {% endif %}
+                                    </strong>
+                                </td>
+                                <td>{{ log.action }}</td>
+                                <td>
+                                    {% if log.object_type %}
+                                        {{ log.object_type }} #{{ log.object_id }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </td>
+                                <td>{{ log.timestamp|date:"d M Y, H:i" }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" class="empty-state">
+                                    No activity has been recorded yet.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="panel system-panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Platform Overview</h2>
+                        <p>Account status summary.</p>
+                    </div>
+                </div>
+
+                <div class="overview-item">
+                    <span>Active Accounts</span>
+                    <strong>{{ active_users }}</strong>
+                </div>
+
+                <div class="overview-item">
+                    <span>Inactive Accounts</span>
+                    <strong>{{ inactive_users }}</strong>
+                </div>
+
+                <div class="overview-divider"></div>
+
+                <div class="quick-actions">
+                    <h3>Quick Actions</h3>
+                    <a href="{% url 'admin_portal:create-user' %}" class="action-link">
+                        <span>＋</span>
+                        Create User Account
+                    </a>
+                    <a href="#" class="action-link">
+                        <span>⇄</span>
+                        Allocate Students
+                    </a>
+                    <a href="#" class="action-link">
+                        <span>◷</span>
+                        Review Activity
+                    </a>
+                </div>
+            </div>
+
+        </section>
+
+        <footer class="dashboard-footer">
+            DocuSphere Administration · Academic Document Intelligence Platform
+        </footer>
+
+    </main>
+</div>
+
+</body>
+</html>
