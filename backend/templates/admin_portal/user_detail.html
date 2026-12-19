@@ -203,6 +203,19 @@
             background: #2948b8;
         }
 
+        /* PDF BUTTON STYLING */
+        .profile-button.pdf-download-button {
+            background: #f0efff;
+            border-color: #dedbff;
+            color: #5948bd;
+        }
+
+        .profile-button.pdf-download-button:hover {
+            background: #e5e2ff;
+            border-color: #bcb4f5;
+            color: #4535a5;
+        }
+
         /* MAIN GRID */
 
         .profile-layout {
@@ -771,14 +784,22 @@
                 </div>
 
                 <div class="identity-actions">
-                    <a href="{% url 'admin_portal:users' %}" class="profile-button">
+
+                    <a href="{% url 'admin_portal:users' %}"
+                    class="profile-button">
                         ← Back
                     </a>
 
+                    <a href="{% url 'admin_portal:export-user-pdf' account.id %}"
+                    class="profile-button pdf-download-button">
+                        ↓ Download User PDF
+                    </a>
+
                     <a href="{% url 'admin_portal:edit-user' account.id %}"
-                       class="profile-button primary">
+                    class="profile-button primary">
                         ✎ Edit Account
                     </a>
+
                 </div>
 
             </section>

@@ -522,6 +522,361 @@ def admin_user_detail(request, user_id):
 
 @login_required(login_url="admin_portal:login")
 @admin_required
+def admin_user_pdf(request, user_id):
+    """Export the profile of one specific user as a PDF."""
+
+    account = get_object_or_404(
+        User.objects.select_related(
+            "student_profile",
+            "lecturer_profile",
+        ),
+        id=user_id,
+        is_deleted=False,
+    )
+
+    buffer = BytesIO()
+    page_width, page_height = A4
+
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=20 * mm,
+        leftMargin=20 * mm,
+        topMargin=20 * mm,
+        bottomMargin=22 * mm,
+        title=f"DocuSphere Account Report - {account.username}",
+        author="DocuSphere Administration",
+    )
+
+    styles = getSampleStyleSheet()
+
+    title_style = ParagraphStyle(
+        "IndividualReportTitle",
+        parent=styles["Title"],
+        fontName="Helvetica-Bold",
+        fontSize=19,
+        leading=23,
+        textColor=colors.HexColor("#25245f"),
+        alignment=TA_LEFT,
+        spaceAfter=5,
+    )
+
+    subtitle_style = ParagraphStyle(
+        "IndividualReportSubtitle",
+        parent=styles["Normal"],
+        fontSize=9,
+        leading=13,
+        textColor=colors.HexColor("#718096"),
+    )
+
+    label_style = ParagraphStyle(
+        "ProfileLabel",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=8,
+        leading=11,
+        textColor=colors.HexColor("#667085"),
+    )
+
+    value_style = ParagraphStyle(
+        "ProfileValue",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=9,
+        leading=13,
+        textColor=colors.HexColor("#26354b"),
+    )
+
+    story = []
+
+    generated_at = timezone.localtime(timezone.now())
+
+    # --------------------------------------------------
+    # DOCUSPHERE HEADER AND LOGO
+    # --------------------------------------------------
+
+    logo_path = finders.find("images/docusphere-logo.png")
+
+    header_title = [
+        Paragraph("DocuSphere", title_style),
+        Paragraph(
+            "INDIVIDUAL ACCOUNT REPORT",
+            ParagraphStyle(
+                "IndividualReportLabel",
+                parent=subtitle_style,
+                fontName="Helvetica-Bold",
+                textColor=colors.HexColor("#6259cb"),
+            ),
+        ),
+    ]
+
+    if logo_path:
+        logo = PDFImage(
+            logo_path,
+            width=23 * mm,
+            height=23 * mm,
+        )
+
+        header_table = Table(
+            [[logo, header_title]],
+            colWidths=[30 * mm, 145 * mm],
+        )
+
+        header_table.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ]))
+
+        story.append(header_table)
+
+    else:
+        story.extend(header_title)
+
+    story.append(Spacer(1, 5 * mm))
+
+    story.append(
+        Paragraph(
+            f"Generated: {generated_at.strftime('%d %B %Y, %H:%M')}",
+            subtitle_style,
+        )
+    )
+
+    story.append(Spacer(1, 7 * mm))
+
+    # --------------------------------------------------
+    # ACCOUNT IDENTITY
+    # --------------------------------------------------
+
+    full_name = (
+        f"{account.first_name} {account.last_name}"
+    ).strip() or account.username
+
+    story.append(
+        Paragraph(
+            escape(full_name),
+            ParagraphStyle(
+                "AccountName",
+                parent=styles["Heading1"],
+                fontName="Helvetica-Bold",
+                fontSize=17,
+                textColor=colors.HexColor("#25245f"),
+                spaceAfter=4,
+            ),
+        )
+    )
+
+    story.append(
+        Paragraph(
+            f"@{escape(account.username)}",
+            subtitle_style,
+        )
+    )
+
+    story.append(Spacer(1, 6 * mm))
+
+    # --------------------------------------------------
+    # ACCOUNT INFORMATION
+    # --------------------------------------------------
+
+    profile_rows = [
+        ("ACCOUNT ID", f"#{account.id}"),
+        ("FIRST NAME", account.first_name or "—"),
+        ("LAST NAME", account.last_name or "—"),
+        ("USERNAME", account.username),
+        ("EMAIL ADDRESS", account.email or "No email provided"),
+        ("ACCOUNT ROLE", account.get_role_display()),
+        (
+            "ACCOUNT STATUS",
+            "Active" if account.is_active else "Inactive",
+        ),
+        (
+            "DATE JOINED",
+            timezone.localtime(
+                account.date_joined
+            ).strftime("%d %B %Y"),
+        ),
+        (
+            "REGISTRATION TIME",
+            timezone.localtime(
+                account.date_joined
+            ).strftime("%H:%M"),
+        ),
+        (
+            "LAST LOGIN",
+            timezone.localtime(
+                account.last_login
+            ).strftime("%d %B %Y, %H:%M")
+            if account.last_login else "Never",
+        ),
+    ]
+
+    # Add student-specific information.
+    if account.role == User.Role.STUDENT:
+        profile = getattr(account, "student_profile", None)
+
+        profile_rows.extend([
+            (
+                "STUDENT NUMBER",
+                profile.student_number if profile else "—",
+            ),
+            (
+                "PROGRAMME",
+                profile.programme if profile else "—",
+            ),
+            (
+                "DEPARTMENT",
+                profile.department if profile else "—",
+            ),
+        ])
+
+    # Add lecturer-specific information.
+    elif account.role == User.Role.LECTURER:
+        profile = getattr(account, "lecturer_profile", None)
+
+        profile_rows.extend([
+            (
+                "STAFF NUMBER",
+                profile.staff_number if profile else "—",
+            ),
+            (
+                "DEPARTMENT",
+                profile.department if profile else "—",
+            ),
+        ])
+
+    elif account.role == User.Role.ADMIN:
+        profile_rows.append(
+            ("ACCESS LEVEL", "System Administrator")
+        )
+
+    profile_data = [
+        [
+            Paragraph(escape(label), label_style),
+            Paragraph(escape(str(value)), value_style),
+        ]
+        for label, value in profile_rows
+    ]
+
+    profile_table = Table(
+        profile_data,
+        colWidths=[55 * mm, 115 * mm],
+        hAlign="LEFT",
+    )
+
+    profile_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 11),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 11),
+        ("TOPPADDING", (0, 0), (-1, -1), 10),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+        (
+            "ROWBACKGROUNDS",
+            (0, 0),
+            (-1, -1),
+            [
+                colors.HexColor("#f7f8fc"),
+                colors.white,
+            ],
+        ),
+        (
+            "LINEBELOW",
+            (0, 0),
+            (-1, -1),
+            0.4,
+            colors.HexColor("#e7eaf0"),
+        ),
+        (
+            "BOX",
+            (0, 0),
+            (-1, -1),
+            0.6,
+            colors.HexColor("#e7eaf0"),
+        ),
+    ]))
+
+    story.append(profile_table)
+    story.append(Spacer(1, 10 * mm))
+
+    # --------------------------------------------------
+    # CONFIDENTIALITY NOTICE
+    # --------------------------------------------------
+
+    story.append(
+        Paragraph(
+            "<b>Confidentiality Notice</b><br/>"
+            "This document contains account information intended "
+            "for authorised DocuSphere administration purposes. "
+            "Handle and distribute it appropriately.",
+            ParagraphStyle(
+                "ConfidentialityNotice",
+                parent=styles["Normal"],
+                fontSize=8,
+                leading=12,
+                textColor=colors.HexColor("#718096"),
+                backColor=colors.HexColor("#f5f6fb"),
+                borderColor=colors.HexColor("#e4e7f0"),
+                borderWidth=0.5,
+                borderPadding=9,
+            ),
+        )
+    )
+
+    # --------------------------------------------------
+    # FOOTER
+    # --------------------------------------------------
+
+    def add_page_number(canvas, doc):
+        canvas.saveState()
+
+        canvas.setFont("Helvetica", 8)
+        canvas.setFillColor(colors.HexColor("#8993a5"))
+
+        canvas.drawString(
+            20 * mm,
+            12 * mm,
+            "DocuSphere Administration | Confidential",
+        )
+
+        canvas.drawRightString(
+            page_width - 20 * mm,
+            12 * mm,
+            f"Page {doc.page}",
+        )
+
+        canvas.restoreState()
+
+    document.build(
+        story,
+        onFirstPage=add_page_number,
+        onLaterPages=add_page_number,
+    )
+
+    pdf = buffer.getvalue()
+    buffer.close()
+
+    safe_username = "".join(
+        character for character in account.username
+        if character.isalnum() or character in ("-", "_")
+    )
+
+    response = HttpResponse(
+        pdf,
+        content_type="application/pdf",
+    )
+
+    response["Content-Disposition"] = (
+        f'attachment; filename="docusphere-user-{safe_username}.pdf"'
+    )
+
+    return response
+
+
+@login_required(login_url="admin_portal:login")
+@admin_required
 def admin_create_user(request):
     """Create a user and the appropriate role-specific profile."""
 

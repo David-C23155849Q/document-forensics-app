@@ -35,6 +35,11 @@ urlpatterns = [
         views.admin_edit_user,
         name="edit-user",
     ),
+        path(
+        "users/<int:user_id>/export/pdf/",
+        views.admin_user_pdf,
+        name="export-user-pdf",
+    ),
     path(
         "users/<int:user_id>/",
         views.admin_user_detail,
